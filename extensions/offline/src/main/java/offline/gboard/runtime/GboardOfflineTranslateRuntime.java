@@ -118,8 +118,12 @@ public final class GboardOfflineTranslateRuntime {
             Class<?> catalog = Class.forName("xaf", false, original.getClass().getClassLoader());
             Method copy = catalog.getDeclaredMethod("n", java.util.Collection.class);
             copy.setAccessible(true);
-            return copy.invoke(null, items);
-        } catch (Throwable ignored) {
+            Object updated = copy.invoke(null, items);
+            Log.i(TAG, "Local AI Translate catalog registered; stock cloud token removed=" +
+                !items.contains("translate") + ", local token present=" + items.contains(TOKEN));
+            return updated;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not add Local AI Translate token to the Access Point catalog.", error);
             return original;
         }
     }
@@ -162,6 +166,7 @@ public final class GboardOfflineTranslateRuntime {
             setClick.invoke(builder, (Runnable) () -> MAIN.post(GboardOfflineTranslateRuntime::openTranslationAction));
             Object accessPoint = build.invoke(builder);
             register.invoke(controller, accessPoint, false);
+            Log.i(TAG, "Local AI Translate Access Point registered with Gboard.");
         } catch (Throwable error) {
             android.util.Log.w(TAG, "Could not register Local AI Translate Access Point", error);
         }

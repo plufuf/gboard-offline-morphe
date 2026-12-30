@@ -404,7 +404,7 @@ private fun MutableClass.addInstance(method: Method, registers: Int, smali: Stri
 @Suppress("unused")
 val gboardOfflineNativeVoicePatch = bytecodePatch(
     name = null,
-    description = "Replaces stock Google and cloud recognizers with native Local Model Host speech recognition.",
+    description = "Replaces Gboard Google/S3/NGA recognizers with the upstream LeanType Whisper.cpp engine while retaining Gboard native callbacks.",
 ) {
     dependsOn(gboardOfflineRuntimeCarrierPatch)
 
@@ -549,8 +549,9 @@ val gboardOfflineNativeVoicePatch = bytecodePatch(
             return-void
         """)
 
-        // Replace the entire stock recognizer factory. No Google/S3/Jetson branch is
-        // reachable from the microphone key; every voice request uses the local Host.
+        // Replace the entire stock recognizer factory with the pinned upstream Whisper.cpp
+        // adapter. The Gboard callback/protobuf lifecycle remains intact; Google/S3/Jetson
+        // recognizers are not used as fallbacks.
         val factory = mutableClassDefBy(contract.factory.definingClass).methods
             .single { it.name == contract.factory.name && it.params() == contract.factory.params() && it.returnType == contract.factory.returnType }
         factory.addInstructions(0, """

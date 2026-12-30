@@ -30,10 +30,10 @@ The stock Gboard package is kept unchanged. The clone package is `com.google.and
 
 ## Offline suggestions and dictionaries
 
-The patch seeds Gboard 18.8.3's `show_suggestion_strip`, `show_suggestions`, and `next_word_prediction` preferences to `true` once, without overwriting later user changes.
+The patch seeds Gboard 18.8.3's `show_suggestion_strip`, `show_suggestions`, and `next_word_prediction` preferences to `true` only when each key is absent, without overwriting the user's saved values.
 
 It also registers native Gboard d3 dictionary packs in the three parallel Delight resource catalogs:
-- Russian: `ru-ru`, `@raw/ru-ru_d3`, pack version `2026090309`.
+- Russian: `ru-ru`, `@raw/ru_ru_d3`, pack version `2026090309`.
 - Kazakh: `kk`, `@raw/kk_d3`, pack version `2026062501`.
 
 The files are downloaded from Google's Gboard dictionary-pack CDN and checked against the compressed/decompressed MD5 values in the target Gboard 18.8.3 metadata. They are not AOSP BinaryDictionary v2 files. The clone's actual suggestion loading and next-word prediction still require device verification; dictionaries being present in the package does not prove runtime compatibility.

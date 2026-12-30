@@ -164,7 +164,16 @@ jobs:
           grep -F 'gboardOfflineNativeVoicePatch' patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
           grep -F 'Liqp;' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
           grep -F 'Handling LAUNCH_VOICE_IME [SDG]' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
-          grep -F 'startNativeVoiceFromGboard' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          grep -F 'Lsmk;->g(Lojj;)Z' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          grep -F 'GboardOfflineRecognizer;->create' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          ! grep -F 'startNativeVoiceFromGboard' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          grep -F 'com.leanbitlab.leantype.voice.offline.debug' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineSpeechHost.java
+          grep -F 'ModelState.STATE_READY' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineSpeechHost.java
+          grep -F 'gboardOfflineSuggestionDefaults' patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
+          grep -F 'gboardOfflineLanguageDictionaries' patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
+          grep -F '0x7f140a87' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F '0x7f140a88' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F '0x7f140a38' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F 'startNativeVoiceFromGboard' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
           grep -F 'EditorIdentity' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
           ! grep -F 'getCurrentInputEditorInfo() != editor' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java

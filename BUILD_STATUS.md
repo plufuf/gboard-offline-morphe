@@ -1,48 +1,46 @@
-# Build status
+# Gboard Offline — current verification status
 
-## Implemented in patch source (not equivalent to device verification)
+Target: Gboard 18.8.3.1022711984-release-arm64-v8a (arm64-v8a).
 
-- [x] Exact Gboard 18.8.3.1022711984 arm64 target identified.
-- [x] Separate package identity for `com.google.android.inputmethod.latin.offline`.
-- [x] One-click complete offline suite depends on the clone, GIF/sticker suppression, targeted telemetry suppression and Local Model Host extension.
-- [x] Cloned manifest removes `android.permission.INTERNET`; microphone permission is added for speech capture.
-- [x] Source-level GIF/sticker suppression retains ordinary Emoji.
-- [x] First-run suggestion preferences are seeded once: `show_suggestion_strip`, `show_suggestions`, and `next_word_prediction`.
-- [x] Native Google Gboard d3 dictionary packs are downloaded and checked against both compressed and decompressed MD5 values:
-  - Russian `ru-ru_d3`, version `2026090309`.
-  - Kazakh `kk_d3`, version `2026062501`.
-- [x] Locale, raw-resource and version catalogs are updated using Gboard's native IDs: `ru-ru` / `@raw/ru-ru_d3`, and `kk` / `@raw/kk_d3`.
-- [x] Local Model Host Binder translation client, translation preview, Apply/Cancel, and selected-text staleness checks are present in the extension.
-- [x] Local speech client using Android AudioRecord and Local Model Host SpeechSession is present in the extension.
-- [x] AI Access Point icon now references an Android system drawable instead of a nonexistent Apktool dummy resource.
-- [x] CI checks the extension DEX namespace and Local Model Host SDK entry points.
+## Confirmed working on the user's device
 
-## Device verification — still pending / known failures
+- The cloned keyboard has no INTERNET permission.
+- GIF and sticker features are removed. Ordinary Emoji are retained.
 
-The user tested bundle 0.1.44 on the Xiaomi device and reported that all three advertised offline functions fail: suggestions do not appear, AI Translate does not work, and voice typing does not work. Do not describe any of these as working until the user confirms the result on-device.
+These working changes are out of scope for the current repairs and must remain unchanged.
 
-- [ ] Verify the native d3 dictionaries are loaded by Gboard and that Russian/Kazakh word and next-word suggestions appear during typing.
-- [ ] Verify the AI Access Point is visible after applying the updated patch to the exact original APK.
-- [ ] Verify translation with Local Model Host enabled and a Ready text model.
-- [ ] Verify voice typing with a compatible selected/Ready speech model and microphone permission granted to the cloned keyboard.
-- [ ] Verify the cloned APK starts beside stock Gboard, retains typing/swipe/autocorrect/Emoji and has no GIF/sticker UI.
-- [ ] Verify the final cloned APK manifest has no `INTERNET` permission and that the keyboard makes no network requests.
+## Known broken on the user's device
 
-## Important limitations
+- Word suggestions, autocorrection and next-word prediction.
+- Local AI translation.
+- Local voice typing.
 
-- A successful Morphe bundle build proves that the patch code compiles and that the DEX/resources can be packaged. It does **not** prove successful application to the target APK or runtime behavior on the phone.
-- The delivered artifact is a Morphe patch bundle, not a pre-patched APK.
-- Local Model Host is a separate app. It must be installed separately; text and speech models must be downloaded/enabled there before their respective tasks can run.
-- The keyboard has no `INTERNET` permission. It cannot download Local Model Host models or dictionary packs at runtime; the native dictionaries are bundled in the patch.
-- Translation currently handles selected text with a preview/Apply flow. It is not a full Gboard-style in-composer translation workflow.
-- Targeted telemetry hooks are not a proof that every possible diagnostic path has been removed.
+None of these three features may be described as working until the user confirms them on the device.
 
-## Local build
+## Current implementation work (source/build status, not runtime proof)
 
-Requires JDK 21 and network access to Maven Central / Gradle Plugin Portal.
+- Russian and Kazakh native Gboard d3 dictionaries are downloaded from Google's dictionary-pack CDN. CI verifies compressed size and both compressed/decompressed MD5 values.
+- The patch adds the dictionaries to Gboard's native metadata and three parallel language/raw-resource/version catalogs. Actual loading by Gboard's suggestion engine remains unverified.
+- Suggestion preferences are seeded individually in Gboard's device-protected `<package>_preferences` store, without overwriting keys already set by the user.
+- AI Translate is connected to the Local Model Host Binder API. It uses a local text model, previews the result and requires Apply; no Google translation fallback is intended. Toolbar registration and actual translation remain unverified on-device.
+- Voice typing is being rebuilt around the pinned GPL-3.0 LeanType Voice Plugin. Its Whisper.cpp companion APK is built separately; the Gboard adapter uses the native recognizer callback/protobuf contract and streams 16 kHz PCM to the companion AIDL service. It does not intentionally fall back to Google/S3 speech.
+- The Whisper companion build has succeeded in CI, including the ARM64 JNI library. The latest full Morphe workflow still needs to complete all validation/build/publication steps.
 
-```bash
-./gradlew :patches:generatePatchesList :patches:buildAndroid --no-daemon
-```
+## Requirements for the unfinished features
 
-The Morphe bundle is created under `patches/build/libs/`.
+- Translation: Local Model Host must be installed, and a local text model must be enabled and READY.
+- Voice: install the separately built `Gboard-Whisper-Engine.apk`, import a multilingual Whisper model in that companion app, and grant microphone permission to the clone.
+- Suggestions: Russian/Kazakh d3 dictionaries are packaged in the patch; the clone must load them through Gboard's own dictionary manager.
+
+## Acceptance checklist — still pending device confirmation
+
+- [ ] Russian and Kazakh word suggestions appear while typing.
+- [ ] Next-word predictions appear after committing a word; autocorrection works.
+- [ ] AI Translate appears in Gboard's Access Point toolbar, calls the local model, previews a result and safely applies it.
+- [ ] Microphone starts a Whisper session, returns a transcript and inserts it into the originating editor.
+- [ ] Original Gboard remains unchanged; clone retains stock typing, swipe, autocorrection and Emoji.
+- [ ] Clone continues to have no INTERNET permission and GIF/sticker features remain absent.
+
+## Build verification limits
+
+A successful CI build proves only that the companion APK and Morphe patch bundle compile and package. It does not prove that the Morphe patch applies to the exact APK or that the three unfinished features work at runtime. The delivered Morphe artifact is a patch bundle, not a pre-patched APK.
