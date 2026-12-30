@@ -6,13 +6,15 @@
 - [x] Separate package identity for `com.google.android.inputmethod.latin.offline`.
 - [x] A one-click **complete offline suite** patch that depends on the clone, GIF/sticker override and targeted telemetry patches.
 - [x] Manifest patch to remove `android.permission.INTERNET` from the cloned app.
-- [x] Emoji path is intentionally retained by the GIF/sticker feature-flag patch.
+- [x] GIF/sticker flag overrides plus source-level filtering of bottom tabs and toolbar Access Point tokens; ordinary Emoji path is retained.
+- [x] First-run defaults for `show_suggestion_strip`, `show_suggestions`, and `next_word_prediction` are seeded once in the clone's own preferences.
 
 ## Pending verification / features
 
-- [x] CI build for complete offline suite 0.1.8 succeeded; generated DEX contains `GboardOfflineSuitePatchKt` and the MPP ZIP integrity check passed.
+- [x] CI build for complete offline suite 0.1.16 succeeded; generated DEX bundle and MPP ZIP integrity checks passed.
 - [ ] Apply the MPP to the exact original APK and confirm manifest permissions in the generated APK.
 - [ ] Runtime-test install beside stock Gboard, typing, autocorrection, swipe, dictionaries, emoji and absence of GIF/sticker entry points.
+- [ ] Provision and verify the actual local dictionary / prediction model files in the new package; the three preference defaults do not copy model assets or learned words.
 - [ ] Check that the keyboard cannot perform network requests on-device.
 - [ ] Implement the Local Model Host Binder SDK client and the AI Translate toolbar action with language choice, preview, stale-editor protection and apply/cancel.
 - [ ] Test local translation against an installed, Ready Host model on the actual device.
