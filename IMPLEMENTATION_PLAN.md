@@ -78,3 +78,8 @@ License note: LeanType Translation Plugin and LeanType are GPL-3.0. Any copied/a
 - Voice: microphone starts a local Whisper session, partial/final transcription appears, stop/cancel works, and text is inserted into the initiating editor; no Google/S3/cloud request.
 - Regression: GIF/sticker suppression and no-INTERNET manifest behavior remain unchanged.
 - CI success is only a packaging check. Runtime acceptance requires a device test report; do not label a feature working before that.
+
+
+## Access Point allow-list registration
+
+For Gboard 18.8.3, `gboardOfflineLocalTranslateAccessPointCatalog` patches `Lmxq;-><init>(Context, Lnki;)V`: it appends `gboard_offline_ai_translate` to the `String[]` returned by `Resources.getStringArray` immediately before `Lxaf;->o(Object[])Lxaf;` creates the allow-list set. This avoids depending on Apktool's generated XML name for resource `0x7f0300d9`.
