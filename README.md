@@ -1,11 +1,11 @@
-# Gboard Offline — custom Morphe bundle source
+# Gboard Offline — custom Morphe patch bundle
 
 **Target:** `com.google.android.inputmethod.latin`  
 **Version:** `18.8.3.1022711984-release-arm64-v8a`  
 **Version code:** `176125038`  
 **ABI:** `arm64-v8a` only
 
-This is a custom Morphe patch source project. It is designed to create a separate app called **Gboard Offline** at `com.google.android.inputmethod.latin.offline`; the stock Gboard package is not renamed or removed.
+This project builds a separate Gboard app called **Gboard Offline** at `com.google.android.inputmethod.latin.offline`. The stock Gboard package is not renamed or removed.
 
 ## Included patches
 
@@ -15,24 +15,31 @@ This is a custom Morphe patch source project. It is designed to create a separat
 
 The descriptors were cross-checked against a public 18.8.3 release smali tree. Fingerprints are intended to fail rather than silently apply to a changed target.
 
+## Build status
+
+- Kotlin source **compiled successfully against the real Morphe Patcher API** in GitHub Actions.
+- The resulting `Gboard-Offline-0.1.0.mpp` was extracted from the CI artifact and checked as a ZIP/JAR containing the compiled patch class.
+- It is a patch bundle, **not an APK**. It has not yet been applied to the exact Gboard APK or tested on a phone.
+
+## Download and use
+
+Open the successful [GitHub Actions build](https://github.com/plufuf/gboard-offline-morphe/actions/runs/52724068625), download the `Gboard-Offline-MPP` artifact, extract `Gboard-Offline-0.1.0.mpp`, then in Morphe open **Sources → + → Local** and select that file.
+
+The Actions artifact currently expires on **January 13, 2027**. The repository is the source of truth; a new successful run publishes a fresh artifact.
+
 ## Known limitations
 
-- This source has **not yet been compiled into an `.mpp`** and has not been tested on-device.
+- Remote auto-updating source metadata for adding the GitHub repository directly in Morphe has not been configured yet. Use the local `.mpp` import above.
 - Telemetry suppression is targeted; it is **not a global firewall** and does not prove that all network traffic is disabled.
-- The Android `INTERNET` permission is retained for a future local model companion. Local RU↔EN AI translation is **not included yet**.
+- The Android `INTERNET` permission is retained for a future local model companion. Local RU↔EN AI translation through Local Model Host is **not included yet**.
 - The clone defaults to package suffix `.offline` and label `Gboard Offline`.
 
-## Build
+## Build environment
 
-Requires JDK 17+ plus Maven Central and JitPack access. GitHub Actions builds the bundle automatically on source changes. The project is pinned to Gradle 9.9.4 and Kotlin 2.4.21 and targets Morphe Patcher 2.9.1-dev.13.
+The workflow uses JDK 21, Gradle 9.9.4, Kotlin 2.4.21, Morphe Patcher 2.9.1-dev.13, and the matching Morphe Smali revision `a68ae1212f`.
 
 ```bash
 ./gradlew clean jar
 ```
 
-Expected output: `build/libs/Gboard-Offline-0.1.0.mpp`. This output still needs Morphe validation against the exact APK and phone testing.
-
-
-## Build artifact
-
-Open the repository's **Actions** tab and download the `Gboard-Offline-MPP` artifact from a successful `Build Gboard Offline Morphe bundle` run. The artifact is a patch bundle, not an APK; load it in Morphe and validate it against the exact target APK before installing anything.
+Expected output: `build/libs/Gboard-Offline-0.1.0.mpp`.
