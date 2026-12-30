@@ -462,6 +462,77 @@ internal val gboardOfflineLanguageDictionaries = resourcePatch(
 }
 
 /**
+ * Add the local translation token to Gboard's original Access Point allow-list.
+ *
+ * Gboard 18.8.3's mxq controller reads resource 0x7f0300d9 directly into mxq.b
+ * and checks myf.g() registrations against that set. Extending only the list later
+ * passed to mwr.m() does not update mxq.b, so the controller rejects the local action.
+ */
+internal val gboardOfflineLocalTranslateAccessPointCatalog = resourcePatch(
+    name = null,
+    description = "Register the local AI Translate action in Gboard's native Access Point allow-list.",
+    default = true
+) {
+    compatibleWith(GBOARD_1883_RELEASE)
+
+    execute {
+        decode("res/values*/arrays.xml")
+        val valuesDirs = get("res").walkTopDown()
+            .filter { it.isDirectory && it.name.startsWith("values") }
+            .toList()
+        val arraysFiles = valuesDirs.map { File(it, "arrays.xml") }
+            .filter { it.isFile }
+        check(arraysFiles.isNotEmpty()) {
+            "Gboard res/values*/arrays.xml resources were not found."
+        }
+
+        // In the exact 18.8.3 release, the Access Point allow-list is resource
+        // 0x7f0300d9. Its stable decoded markers map to the existing "translate"
+        // and "sticker" entries; matching both avoids depending on Apktool's dummy name.
+        val translateMarker = "@string/APKTOOL_DUMMYVAL_0x7f1404bf"
+        val stickerMarker = "@string/APKTOOL_DUMMYVAL_0x7f1404bb"
+        var matchedArrays = 0
+        arraysFiles.forEach { file ->
+            document(file.absolutePath).use { doc ->
+                val nodes = doc.getElementsByTagName("string-array")
+                val matches = (0 until nodes.length)
+                    .mapNotNull { nodes.item(it) as? Element }
+                    .filter { array ->
+                        val entries = (0 until array.childNodes.length)
+                            .mapNotNull { array.childNodes.item(it) as? Element }
+                            .filter { it.tagName == "item" }
+                            .map { it.textContent.trim() }
+                        translateMarker in entries && stickerMarker in entries
+                    }
+                matches.forEach { array ->
+                    matchedArrays++
+                    val entries = (0 until array.childNodes.length)
+                        .mapNotNull { array.childNodes.item(it) as? Element }
+                        .filter { it.tagName == "item" }
+                        .map { it.textContent.trim() }
+                    if ("gboard_offline_ai_translate" !in entries) {
+                        val item = doc.createElement("item")
+                        item.textContent = "gboard_offline_ai_translate"
+                        array.appendChild(item)
+                    }
+                    val updated = (0 until array.childNodes.length)
+                        .mapNotNull { array.childNodes.item(it) as? Element }
+                        .filter { it.tagName == "item" }
+                        .map { it.textContent.trim() }
+                    check("gboard_offline_ai_translate" in updated) {
+                        "Local AI Translate token did not persist in ${file.path}."
+                    }
+                }
+            }
+        }
+        check(matchedArrays >= 1) {
+            "Gboard 18.8.3 Access Point allow-list (resource 0x7f0300d9) was not found."
+        }
+        println("[Gboard Offline] Added gboard_offline_ai_translate to the native Access Point allow-list in $matchedArrays resource array(s).")
+    }
+}
+
+/**
  * Install a separately named Gboard application. The original com.google... package is not changed.
  */
 val installGboardOfflineBesideOriginal = resourcePatch(
@@ -470,7 +541,7 @@ val installGboardOfflineBesideOriginal = resourcePatch(
     default = false
 ) {
     compatibleWith(GBOARD_1883_RELEASE)
-    dependsOn(gboardAaptWorkaround, gboardSignatureBypass, gboardPhenotypeResilience, gboardLauncherEntryPatch, gboardOfflineSuggestionDefaults, gboardOfflineLanguageDictionaries)
+    dependsOn(gboardAaptWorkaround, gboardSignatureBypass, gboardPhenotypeResilience, gboardLauncherEntryPatch, gboardOfflineSuggestionDefaults, gboardOfflineLanguageDictionaries, gboardOfflineLocalTranslateAccessPointCatalog)
 
     val packageSuffix by stringOption(
         key = "packageSuffix",
