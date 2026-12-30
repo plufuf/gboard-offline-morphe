@@ -41,7 +41,6 @@ import app.johninnl.modelhost.api.HostStatus;
 import app.johninnl.modelhost.api.ModelHostClient;
 import app.johninnl.modelhost.api.ProviderDiscovery;
 import app.johninnl.modelhost.api.RequestHandle;
-import app.johninnl.modelhost.api.ResultListener;
 import app.johninnl.modelhost.api.SessionOptions;
 import app.johninnl.modelhost.api.SpeechSession;
 import app.johninnl.modelhost.api.TaskRequests;

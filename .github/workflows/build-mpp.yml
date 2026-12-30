@@ -58,6 +58,7 @@ jobs:
           set -euo pipefail
           test -s patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           test -s patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
+          grep -F "android.permission.RECORD_AUDIO" patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
 
       - name: Generate patch list
         run: ./gradlew :patches:generatePatchesList -Pversion=0.1.${{ github.run_number }} --no-daemon
@@ -100,6 +101,9 @@ jobs:
           javap -classpath modelhost-sdk.jar -public app.johninnl.modelhost.api.RequestHandle >> modelhost-sdk-api.txt
           javap -classpath modelhost-sdk.jar -c -p app.johninnl.modelhost.api.RequestHandle >> modelhost-sdk-api.txt
           javap -classpath modelhost-sdk.jar -c -p app.johninnl.modelhost.api.SpeechSession >> modelhost-sdk-api.txt
+          grep -F "serverRequestId" modelhost-sdk-api.txt
+          grep -F "boolean isComplete" modelhost-sdk-api.txt
+          grep -F "feed(float[], boolean" modelhost-sdk-api.txt
           cat modelhost-sdk-api.txt
 
       - name: Verify Morphe bundle format
