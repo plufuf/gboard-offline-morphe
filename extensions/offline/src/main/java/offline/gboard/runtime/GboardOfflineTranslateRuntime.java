@@ -110,6 +110,8 @@ public final class GboardOfflineTranslateRuntime {
                 || !(original instanceof java.util.Collection<?>)) return original;
         try {
             java.util.ArrayList<Object> items = new java.util.ArrayList<>((java.util.Collection<?>) original);
+            // The stock token routes into Gboard's Google-backed TranslateUiExtension.
+            items.remove("translate");
             if (!items.contains(TOKEN)) items.add(TOKEN);
             Class<?> catalog = Class.forName("xaf", false, original.getClass().getClassLoader());
             Method copy = catalog.getDeclaredMethod("n", java.util.Collection.class);
@@ -155,7 +157,7 @@ public final class GboardOfflineTranslateRuntime {
             // Access Point registration, hiding both Translate and Voice typing.
             iconField.set(builder, Icon.createWithResource("android", android.R.drawable.ic_menu_edit));
             titleField.set(builder, "AI Translate");
-            setClick.invoke(builder, (Runnable) () -> MAIN.post(GboardOfflineTranslateRuntime::openToolsPanel));
+            setClick.invoke(builder, (Runnable) () -> MAIN.post(GboardOfflineTranslateRuntime::openTranslationAction));
             Object accessPoint = build.invoke(builder);
             register.invoke(controller, accessPoint, false);
         } catch (Throwable error) {
@@ -178,6 +180,26 @@ public final class GboardOfflineTranslateRuntime {
             releaseHost();
             releaseSpeechHost();
         }
+    }
+
+    /** One tap: translate the selected text, or the entire current editable draft. */
+    private static void openTranslationAction() {
+        InputMethodService ime = activeService.get();
+        if (ime == null || !ime.isInputViewShown()) {
+            toast(ime, "The keyboard editor is not active.");
+            return;
+        }
+        Snapshot snapshot = Snapshot.capture(ime);
+        if (snapshot == null || snapshot.text.trim().isEmpty()) {
+            toast(ime, "Type text first, or select the text to translate.");
+            return;
+        }
+        LinearLayout root = panelRoot(ime);
+        addLabel(ime, root, "AI Translate · Local Model Host", 17, true);
+        addLabel(ime, root, "Translating to Russian on this device…", 14, false);
+        PopupWindow panel = showPanel(ime, root);
+        activePanel = panel;
+        startTranslate(snapshot, "Russian", panel);
     }
 
     private static void openToolsPanel() {
@@ -777,7 +799,7 @@ public final class GboardOfflineTranslateRuntime {
                 toast(job.snapshot.ime, "The selected text changed. Nothing was applied.");
                 return;
             }
-            boolean applied = job.snapshot.connection.commitText(output, 1);
+            boolean applied = job.snapshot.replaceWith(output);
             job.panel.dismiss();
             toast(job.snapshot.ime, applied ? "Translation inserted." : "Could not apply the translation.");
         });
@@ -959,22 +981,29 @@ public final class GboardOfflineTranslateRuntime {
     }
 
     private static final class Snapshot {
+        private static final int MAX_CONTEXT_CHARS = 8192;
         final InputMethodService ime;
         final InputConnection connection;
         final EditorInfo editor;
         final String text;
         final String documentText;
-        final int selectionStart, selectionEnd;
+        final String beforeCursor;
+        final String afterCursor;
+        final String selectedText;
+        final boolean selectionMode;
 
         Snapshot(InputMethodService ime, InputConnection connection, EditorInfo editor,
-                 String text, String documentText, int start, int end) {
+                 String text, String documentText, String beforeCursor, String afterCursor,
+                 String selectedText, boolean selectionMode) {
             this.ime = ime;
             this.connection = connection;
             this.editor = editor;
             this.text = text;
             this.documentText = documentText;
-            this.selectionStart = start;
-            this.selectionEnd = end;
+            this.beforeCursor = beforeCursor;
+            this.afterCursor = afterCursor;
+            this.selectedText = selectedText;
+            this.selectionMode = selectionMode;
         }
 
         static Snapshot capture(InputMethodService ime) {
@@ -982,18 +1011,23 @@ public final class GboardOfflineTranslateRuntime {
                 InputConnection connection = ime.getCurrentInputConnection();
                 EditorInfo editor = ime.getCurrentInputEditorInfo();
                 if (connection == null || editor == null || isPasswordField(editor.inputType)) return null;
+
                 CharSequence selected = connection.getSelectedText(0);
-                if (selected == null || selected.length() == 0 || selected.toString().trim().isEmpty()) return null;
-                ExtractedTextRequest request = new ExtractedTextRequest();
-                request.hintMaxChars = 8192;
-                request.hintMaxLines = 100;
-                ExtractedText extracted = connection.getExtractedText(request, 0);
-                int start = extracted == null ? -1 : extracted.selectionStart;
-                int end = extracted == null ? -1 : extracted.selectionEnd;
-                String documentText = extracted == null || extracted.text == null
-                    ? null : extracted.text.toString();
-                return new Snapshot(ime, connection, editor, selected.toString(),
-                    documentText, start, end);
+                String selectedValue = selected == null ? "" : selected.toString();
+                CharSequence before = connection.getTextBeforeCursor(MAX_CONTEXT_CHARS, 0);
+                CharSequence after = connection.getTextAfterCursor(MAX_CONTEXT_CHARS, 0);
+                if (before == null || after == null
+                        || before.length() >= MAX_CONTEXT_CHARS
+                        || after.length() >= MAX_CONTEXT_CHARS) return null;
+
+                String beforeValue = before.toString();
+                String afterValue = after.toString();
+                boolean hasSelection = !selectedValue.isEmpty();
+                String document = beforeValue + (hasSelection ? selectedValue : "") + afterValue;
+                String source = hasSelection ? selectedValue : beforeValue + afterValue;
+                if (source.trim().isEmpty()) return null;
+                return new Snapshot(ime, connection, editor, source, document,
+                    beforeValue, afterValue, selectedValue, hasSelection);
             } catch (Throwable ignored) {
                 return null;
             }
@@ -1004,19 +1038,32 @@ public final class GboardOfflineTranslateRuntime {
                 if (activeService.get() != ime || ime.getCurrentInputConnection() != connection
                         || ime.getCurrentInputEditorInfo() != editor) return false;
                 CharSequence selected = connection.getSelectedText(0);
-                if (selected == null || !text.contentEquals(selected)) return false;
-                ExtractedTextRequest request = new ExtractedTextRequest();
-                request.hintMaxChars = 8192;
-                request.hintMaxLines = 100;
-                ExtractedText extracted = connection.getExtractedText(request, 0);
-                if (extracted == null) return documentText == null
-                    && selectionStart < 0 && selectionEnd < 0;
-                if (extracted.selectionStart != selectionStart
-                        || extracted.selectionEnd != selectionEnd) return false;
-                if (documentText == null || extracted.text == null) return true;
-                return documentText.contentEquals(extracted.text);
+                String currentSelection = selected == null ? "" : selected.toString();
+                if (!selectedText.equals(currentSelection)) return false;
+                CharSequence before = connection.getTextBeforeCursor(MAX_CONTEXT_CHARS, 0);
+                CharSequence after = connection.getTextAfterCursor(MAX_CONTEXT_CHARS, 0);
+                if (before == null || after == null
+                        || before.length() >= MAX_CONTEXT_CHARS
+                        || after.length() >= MAX_CONTEXT_CHARS) return false;
+                return beforeCursor.contentEquals(before) && afterCursor.contentEquals(after);
             } catch (Throwable ignored) {
                 return false;
+            }
+        }
+
+        boolean replaceWith(String replacement) {
+            if (replacement == null || !isCurrent()) return false;
+            boolean started = connection.beginBatchEdit();
+            try {
+                if (!selectionMode) {
+                    // No selection means translate the whole current draft, not an empty selection.
+                    if (!connection.setSelection(0, documentText.length())) return false;
+                }
+                return connection.commitText(replacement, 1);
+            } catch (Throwable failure) {
+                return false;
+            } finally {
+                if (started) connection.endBatchEdit();
             }
         }
 
