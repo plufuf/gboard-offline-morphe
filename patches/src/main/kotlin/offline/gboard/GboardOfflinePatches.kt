@@ -320,11 +320,20 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
         val ruBytes = readDictionary("dictionaries/main_ru_d3.dict")
         val kkBytes = readDictionary("dictionaries/main_kk_d3.dict")
         val xzMagic = byteArrayOf(0xFD.toByte(), 0x37, 0x7A, 0x58, 0x5A, 0x00)
-        check(ruBytes.size > 1024 * 1024 && ruBytes.copyOfRange(0, 6).contentEquals(xzMagic)) {
-            "Russian offline dictionary is missing or is not XZ-compressed."
+        // XZ compression can legitimately shrink the Kazakh corpus below 1 MiB.
+        // Validate a conservative lower bound and the complete six-byte XZ stream magic;
+        // CI separately decompresses each payload and checks the AOSP BinaryDictionary v2 header.
+        check(ruBytes.size > 64 * 1024) {
+            "Russian offline dictionary resource is unexpectedly small: ${ruBytes.size} bytes."
         }
-        check(kkBytes.size > 1024 * 1024 && kkBytes.copyOfRange(0, 6).contentEquals(xzMagic)) {
-            "Kazakh offline dictionary is missing or is not XZ-compressed."
+        check(ruBytes.copyOfRange(0, 6).contentEquals(xzMagic)) {
+            "Russian offline dictionary is not XZ-compressed (bad magic)."
+        }
+        check(kkBytes.size > 64 * 1024) {
+            "Kazakh offline dictionary resource is unexpectedly small: ${kkBytes.size} bytes."
+        }
+        check(kkBytes.copyOfRange(0, 6).contentEquals(xzMagic)) {
+            "Kazakh offline dictionary is not XZ-compressed (bad magic)."
         }
 
         fun installRaw(name: String, bytes: ByteArray) {

@@ -46,6 +46,8 @@ jobs:
           xz --threads=0 -9e -c /tmp/main_kk__experimental.dict > patches/src/main/resources/dictionaries/main_kk_d3.dict
           xz -t patches/src/main/resources/dictionaries/main_ru_d3.dict
           xz -t patches/src/main/resources/dictionaries/main_kk_d3.dict
+          test "$(stat -c%s patches/src/main/resources/dictionaries/main_ru_d3.dict)" -gt 65536
+          test "$(stat -c%s patches/src/main/resources/dictionaries/main_kk_d3.dict)" -gt 65536
           python3 - <<PY
           import lzma
           for path in ("patches/src/main/resources/dictionaries/main_ru_d3.dict", "patches/src/main/resources/dictionaries/main_kk_d3.dict"):
