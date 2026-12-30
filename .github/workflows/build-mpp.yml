@@ -227,7 +227,11 @@ jobs:
           git add Gboard-Offline.mpp patches-bundle.json patches-list.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: publish Morphe bundle [skip ci]"
-            git push
+            # Documentation or source commits may land while the bundle is building.
+            # Rebase the generated bundle/index commit onto the latest main before pushing.
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
           fi
 
       - name: Verify the published remote source metadata
