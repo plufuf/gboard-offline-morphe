@@ -11,6 +11,9 @@ on:
       - "build.gradle.kts"
       - "gradle.properties"
       - "gradle/libs.versions.toml"
+      - "tools/**"
+      - "IMPLEMENTATION_PLAN.md"
+      - "UPSTREAM_LICENSES.md"
   workflow_dispatch:
 
 concurrency:
@@ -32,6 +35,30 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      - name: Set up Android SDK and native toolchain
+        uses: android-actions/setup-android@v3
+
+      - name: Build pinned LeanType Whisper companion APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          VOICE_REPO="$RUNNER_TEMP/LeanType-Voice-Plugin"
+          VOICE_COMMIT="b4435dfd4ca19df4143883c2dc1485eb8fb227c8"
+          git clone --recurse-submodules https://github.com/LeanBitLab/LeanType-Voice-Plugin.git "$VOICE_REPO"
+          git -C "$VOICE_REPO" fetch --depth=1 origin "$VOICE_COMMIT"
+          git -C "$VOICE_REPO" checkout --detach "$VOICE_COMMIT"
+          git -C "$VOICE_REPO" submodule update --init --recursive
+          python3 tools/patch_leantype_voice_plugin.py "$VOICE_REPO"
+          chmod +x "$VOICE_REPO/gradlew"
+          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+          (cd "$VOICE_REPO" && ./gradlew :app:assembleDebug --no-daemon)
+          mapfile -t voice_apks < <(find "$VOICE_REPO/app/build/outputs/apk/debug" -type f -name '*.apk' -size +5M -print)
+          test "${#voice_apks[@]}" -ge 1
+          cp "${voice_apks[0]}" Gboard-Whisper-Engine.apk
+          test -s Gboard-Whisper-Engine.apk
+          unzip -l Gboard-Whisper-Engine.apk | grep -F 'lib/arm64-v8a/libwhisper_jni.so'
+          echo "Built the pinned GPL-3.0 LeanType Whisper companion with the Gboard host adapter."
 
       - name: Make Gradle bootstrap executable
         run: chmod +x ./gradlew
@@ -245,7 +272,7 @@ jobs:
           with open("patches-bundle.json", "w", encoding="utf-8") as f:
               json.dump({
                   "created_at": os.environ["CREATED"],
-                  "description": "Gboard Offline for Gboard 18.8.3 arm64: separate clone, removed GIF/sticker UI, Local Model Host local Translate and speech input, Russian/Kazakh offline dictionaries, targeted telemetry suppression and no keyboard INTERNET permission.",
+                  "description": "Gboard Offline for Gboard 18.8.3 arm64: separate clone, GIF/sticker suppression, Local Model Host translation, LeanType Whisper companion speech engine, Russian/Kazakh d3 dictionaries and no keyboard INTERNET permission. Install Gboard-Whisper-Engine.apk from the same Actions artifact and import a multilingual model.",
                   "download_url": "https://raw.githubusercontent.com/plufuf/gboard-offline-morphe/main/Gboard-Offline.mpp",
                   "signature_download_url": "",
                   "version": os.environ["VERSION"]
@@ -296,5 +323,6 @@ jobs:
             patches-list.json
             patches-bundle.json
             modelhost-sdk-api.txt
+            Gboard-Whisper-Engine.apk
           if-no-files-found: error
           retention-days: 14
