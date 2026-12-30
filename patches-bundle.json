@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T10:02:14Z",
-  "description": "Gboard Offline custom patches for Gboard 18.8.3 arm64.",
+  "created_at": "2026-12-30T10:24:23Z",
+  "description": "Gboard Offline complete offline suite for Gboard 18.8.3 arm64: clone, GIF/sticker disablement, targeted telemetry suppression and no INTERNET permission.",
   "download_url": "https://raw.githubusercontent.com/plufuf/gboard-offline-morphe/main/Gboard-Offline.mpp",
   "signature_download_url": "",
-  "version": "0.1.7"
+  "version": "0.1.8"
 }

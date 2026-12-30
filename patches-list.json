@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate it with :patches:generatePatchesList when publishing.",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "patches": [
     {
       "name": "Block identified telemetry and diagnostic upload paths",
@@ -34,6 +34,35 @@
     {
       "name": "Disable GIFs and Stickers (keep Emoji)",
       "description": "Force only the disable_gifs_stickers flag; normal Emoji remain available.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.inputmethod.latin",
+          "name": "Gboard 18.8.3 release (arm64-v8a)",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#4285F4",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "18.8.3.1022711984-release-arm64-v8a",
+              "versionCodes": {
+                "ARM64_V8A": 176125038
+              },
+              "isExperimental": false,
+              "minSdk": null,
+              "description": "Exact target: Gboard 18.8.3 release, arm64-v8a, versionCode 176125038."
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Gboard Offline — complete offline suite (select this)",
+      "description": "Applies the separate Gboard clone, disables GIFs/stickers, suppresses identified telemetry, and removes the keyboard's Internet permission.",
       "default": true,
       "category": null,
       "compatiblePackages": [
