@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T17:50:04Z",
-  "description": "Gboard Offline for Gboard 18.8.3 arm64: separate clone, removed GIF/sticker UI, Local Model Host local Translate and speech input, Russian/Kazakh offline dictionaries, targeted telemetry suppression and no keyboard INTERNET permission.",
+  "created_at": "2026-12-30T19:36:01Z",
+  "description": "Gboard Offline for Gboard 18.8.3 arm64: separate clone, GIF/sticker suppression, Local Model Host translation, LeanType Whisper companion speech engine, Russian/Kazakh d3 dictionaries and no keyboard INTERNET permission. Install Gboard-Whisper-Engine.apk from the same Actions artifact and import a multilingual model.",
   "download_url": "https://raw.githubusercontent.com/plufuf/gboard-offline-morphe/main/Gboard-Offline.mpp",
   "signature_download_url": "",
-  "version": "0.1.81"
+  "version": "0.1.125"
 }
