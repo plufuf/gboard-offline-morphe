@@ -1,0 +1,18 @@
+[versions]
+morphe-patcher = "2.9.2"
+# Must match the smali revision used by the selected Morphe Patcher graph.
+smali = "a68ae1212f"
+gson = "2.15.0"
+animalsniffer = "2.0.1"
+gummy-bears = "0.16.0"
+
+[libraries]
+gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
+android-api-signature = { module = "com.toasttab.android:gummy-bears-api-26", version.ref = "gummy-bears" }
+# The Morphe Gradle plugin reads this version and adds the patcher dependency.
+morphe-patcher = { module = "io.github.morpheapp:morphe-patcher", version.ref = "morphe-patcher" }
+# Keep the patcher's dexlib2 graph pinned to the same revision.
+smali = { module = "com.github.MorpheApp.smali:smali", version.ref = "smali" }
+
+[plugins]
+animalsniffer = { id = "ru.vyarus.animalsniffer", version.ref = "animalsniffer" }
