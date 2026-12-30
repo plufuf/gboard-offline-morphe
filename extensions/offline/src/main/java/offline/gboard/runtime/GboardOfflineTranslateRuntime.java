@@ -91,6 +91,10 @@ public final class GboardOfflineTranslateRuntime {
         if (controller == null || context == null
                 || !CLONE_PACKAGE.equals(context.getPackageName())) return;
         try {
+            if (!"drawable".equals(context.getResources().getResourceTypeName(ICON_RESOURCE))) {
+                android.util.Log.w(TAG, "Gboard Translate icon resource is not a drawable in this APK.");
+                return;
+            }
             ClassLoader loader = controller.getClass().getClassLoader();
             Class<?> descriptor = Class.forName("mvd", false, loader);
             Class<?> builderType = Class.forName("muy", false, loader);
@@ -238,9 +242,9 @@ public final class GboardOfflineTranslateRuntime {
                     closeHostConnection();
                     return;
                 }
-                if (!status.isReady()) {
+                if (!status.enabled || !status.isReady()) {
                     connecting = false;
-                    showError(job, "Local Model Host is installed, but its text model is not ready. Enable/download a text model in Host first.");
+                    showError(job, "Local Model Host is installed, but it is disabled or its text model is not ready. Enable/download a text model in Host first.");
                     closeHostConnection();
                     return;
                 }
@@ -451,14 +455,16 @@ public final class GboardOfflineTranslateRuntime {
         final InputConnection connection;
         final EditorInfo editor;
         final String text;
+        final String documentText;
         final int selectionStart, selectionEnd;
 
         Snapshot(InputMethodService ime, InputConnection connection, EditorInfo editor,
-                 String text, int start, int end) {
+                 String text, String documentText, int start, int end) {
             this.ime = ime;
             this.connection = connection;
             this.editor = editor;
             this.text = text;
+            this.documentText = documentText;
             this.selectionStart = start;
             this.selectionEnd = end;
         }
@@ -476,7 +482,10 @@ public final class GboardOfflineTranslateRuntime {
                 ExtractedText extracted = connection.getExtractedText(request, 0);
                 int start = extracted == null ? -1 : extracted.selectionStart;
                 int end = extracted == null ? -1 : extracted.selectionEnd;
-                return new Snapshot(ime, connection, editor, selected.toString(), start, end);
+                String documentText = extracted == null || extracted.text == null
+                    ? null : extracted.text.toString();
+                return new Snapshot(ime, connection, editor, selected.toString(),
+                    documentText, start, end);
             } catch (Throwable ignored) {
                 return null;
             }
@@ -492,8 +501,12 @@ public final class GboardOfflineTranslateRuntime {
                 request.hintMaxChars = 8192;
                 request.hintMaxLines = 100;
                 ExtractedText extracted = connection.getExtractedText(request, 0);
-                return extracted == null || (extracted.selectionStart == selectionStart
-                    && extracted.selectionEnd == selectionEnd);
+                if (extracted == null) return documentText == null
+                    && selectionStart < 0 && selectionEnd < 0;
+                if (extracted.selectionStart != selectionStart
+                        || extracted.selectionEnd != selectionEnd) return false;
+                if (documentText == null || extracted.text == null) return true;
+                return documentText.contentEquals(extracted.text);
             } catch (Throwable ignored) {
                 return false;
             }
