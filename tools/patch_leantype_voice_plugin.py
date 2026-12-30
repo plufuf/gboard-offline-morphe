@@ -97,7 +97,7 @@ class ModelImportActivity : Activity() {
                     ModelState.STATE_ERROR -> "ERROR"
                     else -> "MISSING"
                 }
-                "${info.displayName}\nModel: $state\n${model.message ?: ""}"
+                "${info.displayName}\\nModel: $state\\n${model.message ?: ""}"
             } catch (error: Exception) {
                 "Could not read model state: ${error.message}"
             }
@@ -122,7 +122,11 @@ class ModelImportActivity : Activity() {
                     descriptor
                 )
                 val active = engine ?: throw IllegalStateException("Whisper service is not connected.")
-                active.importModel(request)
+                try {
+                    active.importModel(request)
+                } finally {
+                    descriptor.close()
+                }
                 runOnUiThread { status.text = "Model import started. Keep this companion open, then refresh the status." }
             } catch (error: Exception) {
                 runOnUiThread {
