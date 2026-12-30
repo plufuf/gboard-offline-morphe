@@ -28,6 +28,12 @@ android {
     namespace = "offline.gboard.runtime"
     defaultConfig { minSdk = 26 }
     buildFeatures { buildConfig = false }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            proguardFiles("proguard-rules.pro")
+        }
+    }
 }
 
 dependencies {
