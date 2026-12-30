@@ -180,6 +180,8 @@ jobs:
           grep -F '0x7f140a87' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F '0x7f140a88' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F '0x7f140a38' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F 'val editorType = "Landroid/content/SharedPreferences" + 36.toChar() + "Editor;"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          test "$(grep -c 'private fun MutableClass.addGboardOfflineHelper' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt)" -eq 1
           grep -F 'startNativeVoiceFromGboard' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
           grep -F 'EditorIdentity' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
           ! grep -F 'getCurrentInputEditorInfo() != editor' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
