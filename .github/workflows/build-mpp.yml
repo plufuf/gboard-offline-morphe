@@ -188,6 +188,27 @@ jobs:
             git push
           fi
 
+      - name: Verify the published remote source metadata
+        env:
+          EXPECTED_VERSION: 0.1.${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          expected = os.environ["EXPECTED_VERSION"]
+          bundle = json.loads(Path("patches-bundle.json").read_text(encoding="utf-8"))
+          patches = json.loads(Path("patches-list.json").read_text(encoding="utf-8"))
+          mpp = Path("Gboard-Offline.mpp")
+
+          assert bundle.get("version") == expected, (bundle.get("version"), expected)
+          assert patches.get("version") == expected, (patches.get("version"), expected)
+          assert bundle.get("download_url") == "https://raw.githubusercontent.com/plufuf/gboard-offline-morphe/main/Gboard-Offline.mpp"
+          assert mpp.is_file() and mpp.stat().st_size > 1_000_000
+          print(f"Verified Morphe remote source version {expected}; bundle size={mpp.stat().st_size} bytes.")
+          PY
+
       - name: Upload Morphe bundle and SDK API report
         uses: actions/upload-artifact@v4
         with:
