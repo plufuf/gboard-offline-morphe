@@ -23,6 +23,10 @@ patches {
     }
 }
 
+tasks.named("processResources") {
+    dependsOn(":extensions:offline:syncExtension")
+}
+
 val patchListGeneratorClasspath = configurations.create("patchListGeneratorClasspath")
 
 dependencies {
