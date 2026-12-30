@@ -34,7 +34,7 @@ import app.johninnl.modelhost.api.ModelHostClient;
 import app.johninnl.modelhost.api.ProviderDiscovery;
 import app.johninnl.modelhost.api.RequestHandle;
 import app.johninnl.modelhost.api.SessionOptions;
-import app.johninnl.modelhost.api.TextRequest;
+import app.johninnl.modelhost.api.TaskRequests;
 
 import org.json.JSONObject;
 
@@ -284,11 +284,11 @@ public final class GboardOfflineTranslateRuntime {
             return;
         }
         try {
-            TextRequest request = new TextRequest(
-                "translate", job.snapshot.text, null, null, job.language,
-                null, 512, 30000
-            );
-            job.request = activeSession.submitText(request, json -> {
+            // Use the SDK's canonical translation request factory. It supplies the
+            // operation-specific options expected by Local Model Host instead of a
+            // manually assembled generic TextRequest.
+            job.request = activeSession.submitText(
+                TaskRequests.translate(job.snapshot.text, job.language), json -> {
                 try {
                     JSONObject event = new JSONObject(json);
                     if (!event.optBoolean("terminal", false)) return;

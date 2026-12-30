@@ -28,3 +28,12 @@ The current deliverable is a Morphe patch bundle, not an APK. A successful DEX b
 The complete offline suite removes the keyboard app's Internet permission. This prevents the keyboard from downloading anything itself, including Host/model installers or dictionary updates. Install Local Model Host and download its model separately. The Local Model Host client SDK can perform Binder inference without the keyboard requesting Internet permission.
 
 Targeted telemetry hooks are not a global audit of every possible diagnostic path. The Local Model Host client translates selected text only; a full source-composer workflow remains a later enhancement.
+
+
+## Current device feedback (2026-12-30)
+
+- [x] The complete 0.1.35 patch applies and the cloned keyboard starts on the user's Xiaomi device.
+- [x] Translation now uses the Local Model Host SDK's `TaskRequests.translate(text, language)` factory rather than manually constructing a generic text request.
+- [ ] Confirm a Ready text model in Local Model Host and test translation on-device.
+- [ ] Add push-to-talk offline voice input through the Host speech API after verifying the exact methods in the pinned 0.1.155 SDK artifact.
+- [ ] Restore actual offline word suggestions by installing compatible open dictionary/model assets for the enabled locales. Setting preference flags alone is not sufficient.
