@@ -115,6 +115,12 @@ jobs:
           grep -F 'config_translate' patches/src/main/kotlin/offline/gboard/GboardOfflineCloudTranslatePatch.kt
           grep -F 'Lkmb;->an(String)V' patches/src/main/kotlin/offline/gboard/GboardOfflineCloudTranslatePatch.kt
           grep -F 'gboardOfflineNativeVoicePatch' patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
+          grep -F 'Liqp;' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          grep -F 'Handling LAUNCH_VOICE_IME [SDG]' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          grep -F 'startNativeVoiceFromGboard' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          grep -F 'startNativeVoiceFromGboard' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
+          grep -F 'EditorIdentity' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
+          ! grep -F 'getCurrentInputEditorInfo() != editor' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
           grep -F 'metadataEntries' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F '"locale":"ru-RU"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F '"locale":"kk"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
@@ -204,6 +210,8 @@ jobs:
           grep -aF "Loffline/gboard/runtime/GboardOfflineRecognizer;" runtime.dex
           grep -aF "Loffline/gboard/runtime/GboardOfflineSpeechHost;" runtime.dex
           grep -aF "Loffline/gboard/runtime/GboardOfflineEndpointer;" runtime.dex
+          grep -aF "startNativeVoiceFromGboard" runtime.dex
+          grep -aF "EditorIdentity" runtime.dex
           grep -aF "Lapp/johninnl/modelhost/api/ModelHostClient;" runtime.dex
           grep -aF "Lapp/johninnl/modelhost/api/SpeechSession;" runtime.dex
           grep -aF "openSpeechSession" runtime.dex
