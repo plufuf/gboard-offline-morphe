@@ -51,6 +51,7 @@ jobs:
 
       - name: Build Android Morphe bundle (DEX)
         run: ./gradlew :patches:buildAndroid -Pversion=0.1.${{ github.run_number }} -PpatchesName="Gboard Offline" --no-daemon
+
       - name: Export Local Model Host SDK API signatures
         shell: bash
         run: |
@@ -61,8 +62,7 @@ jobs:
           test -s modelhost-sdk.jar
           : > modelhost-sdk-api.txt
           while IFS= read -r entry; do
-            class="${entry%.class}"
-            class="${class//\//.}"
+            class="$(printf '%s' "${entry%.class}" | tr '/' '.')"
             case "$class" in
               app.johninnl.modelhost.api.*)
                 case "$class" in
@@ -73,81 +73,7 @@ jobs:
                 esac
                 ;;
             esac
-          done < <(jar tf modelhost-sdk.jar | grep '\\.class
-      - name: Verify Morphe bundle format
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t bundles < <(find patches/build/libs -maxdepth 1 -type f -name 'patches-*.mpp' ! -name '*-sources.mpp' ! -name '*-javadoc.mpp' -print)
-          test "${#bundles[@]}" -eq 1
-          BUNDLE="${bundles[0]}"
-          unzip -t "$BUNDLE"
-          unzip -l "$BUNDLE" | tee bundle-contents.txt
-          unzip -l "$BUNDLE" | grep -E 'classes[0-9]*\.dex'
-          unzip -p "$BUNDLE" META-INF/MANIFEST.MF | tee bundle-manifest.txt
-          grep -F "Name: Gboard Offline" bundle-manifest.txt
-          grep -F "Patcher-Version: 2.9.2" bundle-manifest.txt
-
-      - name: Verify Local Model Host runtime has collision-safe class names
-        shell: bash
-        run: |
-          set -euo pipefail
-          BUNDLE="$(find patches/build/libs -maxdepth 1 -type f -name 'patches-*.mpp' ! -name '*-sources.mpp' ! -name '*-javadoc.mpp' -print -quit)"
-          test -n "$BUNDLE"
-          unzip -p "$BUNDLE" extensions/gboard-offline.rve > runtime.dex
-          test -s runtime.dex
-          grep -aF "Loffline/gboard/runtime/GboardOfflineTranslateRuntime;" runtime.dex
-          grep -aF "Lapp/johninnl/modelhost/api/ModelHostClient;" runtime.dex
-          grep -aF "AI Translate" runtime.dex
-          grep -aF "translate" runtime.dex
-          # The extension is merged into an APK full of short obfuscated names.
-          # Any default-package class descriptor (for example La;) can collide.
-          if strings -n 2 runtime.dex | grep -E '^L[^/;]+;$'; then
-            echo "Unsafe unqualified class descriptor found in extension DEX."
-            exit 1
-          fi
-
-      - name: Publish latest bundle and source index
-        shell: bash
-        run: |
-          set -euo pipefail
-          BUNDLE="$(find patches/build/libs -maxdepth 1 -type f -name 'patches-*.mpp' ! -name '*-sources.mpp' ! -name '*-javadoc.mpp' -print -quit)"
-          test -n "$BUNDLE"
-          cp "$BUNDLE" Gboard-Offline.mpp
-          export VERSION="0.1.${{ github.run_number }}"
-          export CREATED="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-          python3 - <<'PY'
-          import json, os
-          with open("patches-bundle.json", "w", encoding="utf-8") as f:
-              json.dump({
-                  "created_at": os.environ["CREATED"],
-                  "description": "Gboard Offline for Gboard 18.8.3 arm64: separate clone, removed GIF/sticker UI, Local Model Host AI Translate over Binder, targeted telemetry suppression and no keyboard INTERNET permission.",
-                  "download_url": "https://raw.githubusercontent.com/plufuf/gboard-offline-morphe/main/Gboard-Offline.mpp",
-                  "signature_download_url": "",
-                  "version": os.environ["VERSION"]
-              }, f, ensure_ascii=False, indent=2)
-              f.write("\n")
-          PY
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Gboard-Offline.mpp patches-bundle.json patches-list.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: publish Morphe bundle [skip ci]"
-            git push
-          fi
-
-      - name: Upload Morphe bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: Gboard-Offline-Morphe-Bundle
-          path: |
-            Gboard-Offline.mpp
-            patches-list.json
-            patches-bundle.json
-            modelhost-sdk-api.txt
-          if-no-files-found: error
-          retention-days: 14
- | sort -u)
+          done < <(jar tf modelhost-sdk.jar | grep -E '[.]class$' | sort -u)
           test -s modelhost-sdk-api.txt
           cat modelhost-sdk-api.txt
 
@@ -160,7 +86,7 @@ jobs:
           BUNDLE="${bundles[0]}"
           unzip -t "$BUNDLE"
           unzip -l "$BUNDLE" | tee bundle-contents.txt
-          unzip -l "$BUNDLE" | grep -E 'classes[0-9]*\.dex'
+          unzip -l "$BUNDLE" | grep -E 'classes[0-9]*[.]dex'
           unzip -p "$BUNDLE" META-INF/MANIFEST.MF | tee bundle-manifest.txt
           grep -F "Name: Gboard Offline" bundle-manifest.txt
           grep -F "Patcher-Version: 2.9.2" bundle-manifest.txt
@@ -177,8 +103,6 @@ jobs:
           grep -aF "Lapp/johninnl/modelhost/api/ModelHostClient;" runtime.dex
           grep -aF "AI Translate" runtime.dex
           grep -aF "translate" runtime.dex
-          # The extension is merged into an APK full of short obfuscated names.
-          # Any default-package class descriptor (for example La;) can collide.
           if strings -n 2 runtime.dex | grep -E '^L[^/;]+;$'; then
             echo "Unsafe unqualified class descriptor found in extension DEX."
             exit 1
@@ -203,7 +127,7 @@ jobs:
                   "signature_download_url": "",
                   "version": os.environ["VERSION"]
               }, f, ensure_ascii=False, indent=2)
-              f.write("\n")
+              f.write("\\n")
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -213,7 +137,7 @@ jobs:
             git push
           fi
 
-      - name: Upload Morphe bundle
+      - name: Upload Morphe bundle and SDK API report
         uses: actions/upload-artifact@v4
         with:
           name: Gboard-Offline-Morphe-Bundle
@@ -221,5 +145,6 @@ jobs:
             Gboard-Offline.mpp
             patches-list.json
             patches-bundle.json
+            modelhost-sdk-api.txt
           if-no-files-found: error
           retention-days: 14
