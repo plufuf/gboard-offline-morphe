@@ -371,11 +371,12 @@ val gboardOfflineNativeVoicePatch = bytecodePatch(
             it.name == "g" && it.returnType == "Z" &&
                 it.parameterTypes.map(CharSequence::toString) == listOf("Lojj;")
         } ?: error("Gboard 18.8.3 NGA VoiceInputHandlerSwitcher handle(Lojj;)Z changed")
-        check(ngaHandle.implementation != null) { "NGA voice handler has no implementation" }
+        val ngaImplementation = ngaHandle.implementation
+            ?: error("NGA voice handler has no implementation")
         check(ngaHandle.strings().contains("Handling LAUNCH_VOICE_IME [SDG]")) {
             "NGA handler no longer contains the LAUNCH_VOICE_IME route marker."
         }
-        val ngaInstructions = ngaHandle.implementation.instructions
+        val ngaInstructions = ngaImplementation.instructions
         check(ngaInstructions.any { instruction ->
             val reference = (instruction as? ReferenceInstruction)?.reference
             (reference as? FieldReference)?.let {
