@@ -588,12 +588,14 @@ private fun BytecodePatchContext.patchExpressionFooterTabs() {
     val returnIndices = instructions.indices.filter { index ->
         instructions[index].opcode.name == "RETURN_OBJECT"
     }
-    check(returnIndices.size == 1) { "Expression footer factory must have one object return" }
-    val returnIndex = returnIndices.single()
-    val returnRegister = (instructions[returnIndex] as? OneRegisterInstruction)?.registerA
-        ?: error("Expression footer return register is unavailable")
-    check(returnRegister == 11) {
-        "Unexpected expression footer return register: v$returnRegister"
+    check(returnIndices.isNotEmpty()) { "Expression footer factory has no object return" }
+    val returnSites = returnIndices.map { index ->
+        val register = (instructions[index] as? OneRegisterInstruction)?.registerA
+            ?: error("Expression footer return register is unavailable at instruction $index")
+        check(register < 16) {
+            "Expression footer return register v$register cannot be encoded by the filter invoke"
+        }
+        index to register
     }
 
     owner.addGboardOfflineHelper(
@@ -651,13 +653,18 @@ private fun BytecodePatchContext.patchExpressionFooterTabs() {
         """.trimIndent()
     )
 
-    method.addInstructions(
-        returnIndex,
-        """
-            invoke-static {v$returnRegister}, Lgzo;->morpheOfflineFilterExpressionTabs(Ljava/util/List;)Lwyx;
-            move-result-object v$returnRegister
-        """.trimIndent()
-    )
+    // The factory has multiple early-return paths in this Gboard build. Filter the
+    // returned footer collection at every exit, not just one arbitrarily selected branch.
+    // Insert from the end so earlier instruction indexes remain stable.
+    for ((returnIndex, returnRegister) in returnSites.asReversed()) {
+        method.addInstructions(
+            returnIndex,
+            """
+                invoke-static {v$returnRegister}, Lgzo;->morpheOfflineFilterExpressionTabs(Ljava/util/List;)Lwyx;
+                move-result-object v$returnRegister
+            """.trimIndent()
+        )
+    }
 }
 
 private fun BytecodePatchContext.patchAccessPointCatalog() {
