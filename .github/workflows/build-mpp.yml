@@ -38,6 +38,13 @@ jobs:
 
       - name: Set up Android SDK and native toolchain
         uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
+            ndk;27.2.12479018
+            cmake;3.22.1
 
       - name: Build pinned LeanType Whisper companion APK
         shell: bash
@@ -51,7 +58,6 @@ jobs:
           git -C "$VOICE_REPO" submodule update --init --recursive
           python3 tools/patch_leantype_voice_plugin.py "$VOICE_REPO"
           chmod +x "$VOICE_REPO/gradlew"
-          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
           (cd "$VOICE_REPO" && ./gradlew :app:assembleDebug --no-daemon)
           mapfile -t voice_apks < <(find "$VOICE_REPO/app/build/outputs/apk/debug" -type f -name '*.apk' -size +5M -print)
           test "${#voice_apks[@]}" -ge 1
