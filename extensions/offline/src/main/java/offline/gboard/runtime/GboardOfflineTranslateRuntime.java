@@ -54,6 +54,7 @@ import java.lang.reflect.Method;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
+import java.util.Arrays;
 
 /**
  * Local-only Translate Access Point for the cloned Gboard 18.8.3.
@@ -105,6 +106,21 @@ public final class GboardOfflineTranslateRuntime {
         public Thread newThread(Runnable runnable) {
             return new Thread(runnable, threadName);
         }
+    }
+
+    /**
+     * Append the local Translate action before Gboard snapshots its native allow-list.
+     * This operates on the exact String[] returned by Resources.getStringArray.
+     */
+    public static String[] appendLocalTranslateAction(String[] entries) {
+        if (entries == null) return new String[] { TOKEN };
+        for (String entry : entries) {
+            if (TOKEN.equals(entry)) return entries;
+        }
+        String[] updated = Arrays.copyOf(entries, entries.length + 1);
+        updated[entries.length] = TOKEN;
+        Log.i(TAG, "Added Local AI Translate token to Gboard's native Access Point allow-list.");
+        return updated;
     }
 
     public static Object includeOrderCatalog(Context context, Object original) {
