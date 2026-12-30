@@ -9,6 +9,14 @@ import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.util.returnEarly
@@ -364,12 +372,12 @@ val installGboardOfflineBesideOriginal = resourcePatch(
 }
 
 /**
- * Only flips the exact 18.8.3 boolean flag `disable_gifs_stickers` to true.
- * It does not delete Emoji assets or disable the ordinary emoji picker.
+ * Remove GIF/sticker UI entries instead of merely disabling their network-backed contents.
+ * The exact 18.8.3 targets are the expression corpus list and Access Point order catalog.
  */
 val disableGifsAndStickersKeepEmoji = bytecodePatch(
     name = "Disable GIFs and Stickers (keep Emoji)",
-    description = "Force only the disable_gifs_stickers flag; normal Emoji remain available. UI tab removal is not yet implemented.",
+    description = "Hide GIF/sticker buttons and bottom tabs, suppress sticker/GIF suggestions, and retain normal Emoji.",
     default = false
 ) {
     compatibleWith(GBOARD_1883_RELEASE)
@@ -386,19 +394,298 @@ val disableGifsAndStickersKeepEmoji = bytecodePatch(
             0,
             """
                 iget-object v0, p0, Lomn;->a:Ljava/lang/String;
+
                 const-string v1, "$FLAG_DISABLE_GIFS_STICKERS"
                 invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-                move-result v0
-                if-eqz v0, :cond_gboard_offline_keep_original_flag
+                move-result v1
+                if-nez v1, :gboard_offline_force_true
+
+                const-string v1, "hide_custom_sticker_tab"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_true
+
+                const-string v1, "enable_sticker_predictions_while_typing"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                const-string v1, "enable_contextual_gif_search_query_suggestion"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                const-string v1, "enable_proactive_gif_categories_with_icon"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                const-string v1, "enable_tenor_trending_gifs"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                const-string v1, "enable_tenor_trending_categories"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                const-string v1, "enable_custom_gif_categories"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                const-string v1, "enable_custom_sticker_tab"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                const-string v1, "emotion_model_enabled_in_gif_tab"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                const-string v1, "enable_sticker_share_usage_histogram"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                const-string v1, "add_featured_pack_on_sticker_share"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_force_false
+
+                goto :gboard_offline_keep_original_flag
+
+                :gboard_offline_force_true
                 const/4 v0, 0x1
+                goto :gboard_offline_return_flag
+
+                :gboard_offline_force_false
+                const/4 v0, 0x0
+
+                :gboard_offline_return_flag
                 invoke-static {v0}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
                 move-result-object p0
                 return-object p0
-                :cond_gboard_offline_keep_original_flag
+
+                :gboard_offline_keep_original_flag
             """.trimIndent()
         )
-        println("[Gboard Offline] Only '$FLAG_DISABLE_GIFS_STICKERS' is forced true.")
+
+        patchExpressionFooterTabs()
+        patchAccessPointCatalog()
+        println("[Gboard Offline] Forced GIF/sticker flags off and removed GIF/sticker tabs and Access Point tokens.")
     }
+}
+
+private fun BytecodePatchContext.patchExpressionFooterTabs() {
+    val owner = mutableClassDefBy("Lgzo;")
+    val method = owner.methods.singleOrNull {
+        it.name == "a" &&
+            it.returnType == "Lwyx;" &&
+            it.parameterTypes.map { parameter -> parameter.type } ==
+                listOf("Landroid/view/inputmethod/EditorInfo;", "Z")
+    } ?: error("Gboard 18.8.3 expression footer factory Lgzo;->a(EditorInfo,Z) was not found")
+
+    val implementation = method.implementation
+        ?: error("Expression footer factory has no DEX implementation")
+    check(implementation.registerCount == 14) {
+        "Unexpected Gboard 18.8.3 expression footer register layout: ${implementation.registerCount}"
+    }
+    val instructions = implementation.instructions
+    val returnIndices = instructions.indices.filter { index ->
+        instructions[index].opcode.name == "RETURN_OBJECT"
+    }
+    check(returnIndices.size == 1) { "Expression footer factory must have one object return" }
+    val returnIndex = returnIndices.single()
+    val returnRegister = (instructions[returnIndex] as? OneRegisterInstruction)?.registerA
+        ?: error("Expression footer return register is unavailable")
+    check(returnRegister == 11) {
+        "Unexpected expression footer return register: v$returnRegister"
+    }
+
+    owner.addGboardOfflineHelper(
+        name = "morpheOfflineFilterExpressionTabs",
+        parameterTypes = listOf("Ljava/util/List;"),
+        returnType = "Lwyx;",
+        registerCount = 7,
+        body = """
+            new-instance v0, Ljava/util/ArrayList;
+            invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+            const/4 v5, 0x0
+            invoke-interface {p0}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+            move-result-object v1
+
+            :gboard_offline_expression_loop
+            invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
+            move-result v2
+            if-eqz v2, :gboard_offline_expression_done
+            invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+            move-result-object v2
+            instance-of v3, v2, Lojs;
+            if-eqz v3, :gboard_offline_expression_keep
+            check-cast v2, Lojs;
+            iget-object v3, v2, Lojs;->c:Lqge;
+            if-eqz v3, :gboard_offline_expression_keep
+            iget-object v3, v3, Lqge;->m:Ljava/lang/String;
+            if-eqz v3, :gboard_offline_expression_keep
+            const-string v4, "gif_search_result"
+            invoke-virtual {v4, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v4
+            if-nez v4, :gboard_offline_expression_removed
+            const-string v4, "sticker_search_result"
+            invoke-virtual {v4, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v4
+            if-nez v4, :gboard_offline_expression_removed
+
+            :gboard_offline_expression_keep
+            invoke-interface {v0, v2}, Ljava/util/Collection;->add(Ljava/lang/Object;)Z
+            move-result v4
+            goto :gboard_offline_expression_loop
+
+            :gboard_offline_expression_removed
+            const/4 v5, 0x1
+            goto :gboard_offline_expression_loop
+
+            :gboard_offline_expression_done
+            if-eqz v5, :gboard_offline_expression_unchanged
+            invoke-static {v0}, Lwyx;->n(Ljava/util/Collection;)Lwyx;
+            move-result-object v0
+            return-object v0
+
+            :gboard_offline_expression_unchanged
+            move-object v0, p0
+            return-object v0
+        """.trimIndent()
+    )
+
+    method.addInstructions(
+        returnIndex,
+        """
+            invoke-static {v$returnRegister}, Lgzo;->morpheOfflineFilterExpressionTabs(Ljava/util/List;)Lwyx;
+            move-result-object v$returnRegister
+        """.trimIndent()
+    )
+}
+
+private fun BytecodePatchContext.patchAccessPointCatalog() {
+    val owner = mutableClassDefBy("Lmwr;")
+    val method = owner.methods.singleOrNull {
+        it.name == "m" &&
+            it.returnType == "Lmwr;" &&
+            it.parameterTypes.map { parameter -> parameter.type } ==
+                listOf(
+                    "Landroid/content/Context;",
+                    "Lnki;",
+                    "Loam;",
+                    "Lxaf;",
+                    "Lxaf;"
+                )
+    } ?: error("Gboard 18.8.3 Access Point order factory Lmwr;->m(...) was not found")
+
+    check(method.implementation != null) { "Access Point order factory has no DEX implementation" }
+    owner.addGboardOfflineHelper(
+        name = "morpheOfflineFilterAccessPoints",
+        parameterTypes = listOf("Lxaf;"),
+        returnType = "Lxaf;",
+        registerCount = 7,
+        body = """
+            if-eqz p0, :gboard_offline_access_return_original
+            new-instance v0, Ljava/util/ArrayList;
+            invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+            const/4 v5, 0x0
+            invoke-interface {p0}, Ljava/util/Collection;->iterator()Ljava/util/Iterator;
+            move-result-object v1
+
+            :gboard_offline_access_loop
+            invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
+            move-result v2
+            if-eqz v2, :gboard_offline_access_done
+            invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+            move-result-object v2
+            instance-of v3, v2, Ljava/lang/String;
+            if-eqz v3, :gboard_offline_access_keep
+            check-cast v2, Ljava/lang/String;
+
+            const-string v3, "gif_search"
+            invoke-virtual {v3, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v4
+            if-nez v4, :gboard_offline_access_removed
+
+            const-string v3, "sticker"
+            invoke-virtual {v3, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v4
+            if-nez v4, :gboard_offline_access_removed
+
+            const-string v3, "gif_search_result"
+            invoke-virtual {v3, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v4
+            if-nez v4, :gboard_offline_access_removed
+
+            const-string v3, "sticker_search_result"
+            invoke-virtual {v3, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v4
+            if-nez v4, :gboard_offline_access_removed
+
+            :gboard_offline_access_keep
+            invoke-interface {v0, v2}, Ljava/util/Collection;->add(Ljava/lang/Object;)Z
+            move-result v4
+            goto :gboard_offline_access_loop
+
+            :gboard_offline_access_removed
+            const/4 v5, 0x1
+            goto :gboard_offline_access_loop
+
+            :gboard_offline_access_done
+            if-eqz v5, :gboard_offline_access_return_original
+            invoke-static {v0}, Lxaf;->n(Ljava/util/Collection;)Lxaf;
+            move-result-object v0
+            return-object v0
+
+            :gboard_offline_access_return_original
+            move-object v0, p0
+            return-object v0
+        """.trimIndent()
+    )
+
+    method.addInstructions(
+        0,
+        """
+            move-object/from16 v0, p3
+            invoke-static {v0}, Lmwr;->morpheOfflineFilterAccessPoints(Lxaf;)Lxaf;
+            move-result-object v0
+            move-object/from16 p3, v0
+        """.trimIndent()
+    )
+}
+
+private fun MutableClass.addGboardOfflineHelper(
+    name: String,
+    parameterTypes: List<String>,
+    returnType: String,
+    registerCount: Int,
+    body: String
+) {
+    check(methods.none {
+        it.name == name &&
+            it.returnType == returnType &&
+            it.parameterTypes.map { parameter -> parameter.type } == parameterTypes
+    }) { "Gboard Offline helper collision: $type->$name" }
+
+    val helper = ImmutableMethod(
+        type,
+        name,
+        parameterTypes.map { ImmutableMethodParameter(it, null, null) },
+        returnType,
+        AccessFlags.PRIVATE.value or AccessFlags.STATIC.value,
+        null,
+        null,
+        MutableMethodImplementation(registerCount)
+    ).toMutable()
+
+    helper.addInstructions(0, body.trimIndent())
+    methods.add(helper)
 }
 
 /**
