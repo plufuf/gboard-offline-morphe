@@ -323,7 +323,7 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
         val xzMagic = byteArrayOf(0xFD.toByte(), 0x37, 0x7A, 0x58, 0x5A, 0x00)
         // XZ compression can legitimately shrink the Kazakh corpus below 1 MiB.
         // Validate a conservative lower bound and the complete six-byte XZ stream magic;
-        // CI separately decompresses each payload and checks the AOSP BinaryDictionary v2 header.
+        // CI validates the compressed and decompressed MD5 values against Gboard's native d3 metadata.
         check(ruBytes.size > 64 * 1024) {
             "Russian Gboard d3 pack is unexpectedly small: ${ruBytes.size} bytes."
         }
@@ -396,7 +396,7 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
                 "Gboard locale, raw-dictionary and version arrays are not aligned: $counts"
             }
         }
-        println("[Gboard Offline] Added native Gboard d3 packs: Russian=\${ruBytes.size} bytes, Kazakh=\${kkBytes.size} bytes; locale registry updated.")
+        println("[Gboard Offline] Added native Gboard d3 packs: Russian=${ruBytes.size} bytes, Kazakh=${kkBytes.size} bytes; locale registry updated.")
     }
 }
 
