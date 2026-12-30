@@ -462,66 +462,58 @@ internal val gboardOfflineLanguageDictionaries = resourcePatch(
 }
 
 /**
- * Add the local translation token to Gboard's original Access Point allow-list.
+ * Add the local translation token to Gboard's native Access Point allow-list.
  *
- * Gboard 18.8.3's mxq controller reads resource 0x7f0300d9 directly into mxq.b
- * and checks myf.g() registrations against that set. Extending only the list later
- * passed to mwr.m() does not update mxq.b, so the controller rejects the local action.
+ * Gboard 18.8.3 loads array 0x7f0300d9 in Lmxq;-><init> and converts it to the
+ * allow-list set. Editing a decompiled values XML file is brittle because Morphe's
+ * resource decoder may expose dummy or renamed array resources. Append the token
+ * to the actual String[] immediately before Gboard converts it.
  */
-internal val gboardOfflineLocalTranslateAccessPointCatalog = resourcePatch(
+internal val gboardOfflineLocalTranslateAccessPointCatalog = bytecodePatch(
     name = null,
-    description = "Register the local AI Translate action in Gboard's native Access Point allow-list.",
+    description = "Register Local AI Translate in Gboard's native Access Point allow-list.",
     default = true
 ) {
     compatibleWith(GBOARD_1883_RELEASE)
+    dependsOn(gboardOfflineRuntimeCarrierPatch)
 
     execute {
-        decode("res/values*/arrays.xml")
-        val valuesDirs = get("res").walkTopDown()
-            .filter { it.isDirectory && it.name.startsWith("values") }
-            .toList()
-        val arraysFiles = valuesDirs.map { File(it, "arrays.xml") }
-            .filter { it.isFile }
-        check(arraysFiles.isNotEmpty()) {
-            "Gboard res/values*/arrays.xml resources were not found."
+        val owner = mutableClassDefBy("Lmxq;")
+        val constructor = owner.methods.singleOrNull {
+            it.name == "<init>" &&
+                it.returnType == "V" &&
+                it.parameterTypes.map { parameter -> parameter.toString() } ==
+                    listOf("Landroid/content/Context;", "Lnki;")
+        } ?: error("Gboard 18.8.3 Access Point controller Lmxq;-><init>(Context, Lnki;) was not found")
+
+        val instructions = constructor.implementation?.instructions
+            ?: error("Gboard 18.8.3 Access Point controller constructor has no implementation")
+        val catalogCalls = instructions.indices.filter { index ->
+            val reference = (instructions[index] as? ReferenceInstruction)?.reference as? MethodReference
+            reference?.definingClass == "Lxaf;" &&
+                reference.name == "o" &&
+                reference.returnType == "Lxaf;" &&
+                reference.parameterTypes.map { it.toString() } == listOf("[Ljava/lang/Object;")
+        }
+        check(catalogCalls.size == 1) {
+            "Expected exactly one Lxaf;->o(Object[]) allow-list conversion in Lmxq; constructor, found ${catalogCalls.size}."
         }
 
-        // Apktool exposes the resource ID as the array's own name, not as
-        // the values of its <item> children. The previous implementation
-        // incorrectly searched for string markers inside those children.
-        val resourceName = "APKTOOL_DUMMYVAL_0x7f0300d9"
-        var matchedArrays = 0
-        arraysFiles.forEach { file ->
-            document(file.absolutePath).use { doc ->
-                val nodes = doc.getElementsByTagName("string-array")
-                val matches = (0 until nodes.length)
-                    .mapNotNull { nodes.item(it) as? Element }
-                    .filter { it.getAttribute("name") == resourceName }
-                matches.forEach { array ->
-                    matchedArrays++
-                    val entries = (0 until array.childNodes.length)
-                        .mapNotNull { array.childNodes.item(it) as? Element }
-                        .filter { it.tagName == "item" }
-                        .map { it.textContent.trim() }
-                    if ("gboard_offline_ai_translate" !in entries) {
-                        val item = doc.createElement("item")
-                        item.textContent = "gboard_offline_ai_translate"
-                        array.appendChild(item)
-                    }
-                    val updated = (0 until array.childNodes.length)
-                        .mapNotNull { array.childNodes.item(it) as? Element }
-                        .filter { it.tagName == "item" }
-                        .map { it.textContent.trim() }
-                    check("gboard_offline_ai_translate" in updated) {
-                        "Local AI Translate token did not persist in ${file.path}."
-                    }
-                }
-            }
+        val callIndex = catalogCalls.single()
+        val arrayResult = instructions.getOrNull(callIndex - 1) as? OneRegisterInstruction
+        check(arrayResult != null &&
+            arrayResult.opcode.name.uppercase() == "MOVE_RESULT_OBJECT") {
+            "Gboard 18.8.3 Access Point allow-list String[] result was not immediately before Lxaf;->o(Object[])."
         }
-        check(matchedArrays >= 1) {
-            "Gboard 18.8.3 Access Point allow-list (resource 0x7f0300d9 / $resourceName) was not found."
-        }
-        println("[Gboard Offline] Added gboard_offline_ai_translate to the native Access Point allow-list in $matchedArrays resource array(s).")
+        val arrayRegister = arrayResult.registerA
+        constructor.addInstructions(
+            callIndex,
+            """
+                invoke-static {v$arrayRegister}, Loffline/gboard/runtime/GboardOfflineTranslateRuntime;->appendLocalTranslateAction([Ljava/lang/String;)[Ljava/lang/String;
+                move-result-object v$arrayRegister
+            """.trimIndent()
+        )
+        println("[Gboard Offline] Injected the local AI Translate token into Lmxq's live native Access Point allow-list before Set creation.")
     }
 }
 
