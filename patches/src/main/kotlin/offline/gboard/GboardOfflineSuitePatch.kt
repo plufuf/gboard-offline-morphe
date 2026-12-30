@@ -1,0 +1,79 @@
+@file:Suppress("DEPRECATION")
+
+package offline.gboard
+
+import app.morphe.patcher.patch.AppTarget
+import app.morphe.patcher.patch.ApkFileType
+import app.morphe.patcher.patch.Compatibility
+import app.morphe.patcher.patch.SupportedAbi
+import app.morphe.patcher.patch.resourcePatch
+import org.w3c.dom.Element
+
+private val GBOARD_OFFLINE_SUITE_TARGET = Compatibility(
+    name = "Gboard 18.8.3 release (arm64-v8a)",
+    packageName = "com.google.android.inputmethod.latin",
+    apkFileType = ApkFileType.APK,
+    appIconColor = 0x4285F4,
+    targets = listOf(
+        AppTarget(
+            version = "18.8.3.1022711984-release-arm64-v8a",
+            versionCodes = mapOf(SupportedAbi.ARM64_V8A to 176125038),
+            description = "Exact target: Gboard 18.8.3 release, arm64-v8a, versionCode 176125038."
+        )
+    )
+)
+
+/**
+ * One-click entry point for the actual offline clone.
+ *
+ * Selecting this patch pulls in the separate-package clone, the GIF/sticker flag override,
+ * and the identified telemetry suppressors. It then removes INTERNET from the cloned app
+ * manifest. Local Model Host inference uses Binder and does not need INTERNET in the client.
+ */
+val enforceGboardOfflineSuite = resourcePatch(
+    name = "Gboard Offline — complete offline suite (select this)",
+    description = "Applies the separate Gboard clone, disables GIFs/stickers, suppresses identified telemetry, and removes the keyboard's Internet permission.",
+    default = true
+) {
+    compatibleWith(GBOARD_OFFLINE_SUITE_TARGET)
+
+    dependsOn(
+        installGboardOfflineBesideOriginal,
+        disableGifsAndStickersKeepEmoji,
+        blockIdentifiedTelemetry
+    )
+
+    execute {
+        val manifestFile = get("AndroidManifest.xml")
+        check(manifestFile.exists()) { "AndroidManifest.xml was not found" }
+
+        var internetPermissionsRemoved = 0
+        document(manifestFile.absolutePath).use { doc ->
+            val tags = listOf("uses-permission", "uses-permission-sdk-23")
+            for (tag in tags) {
+                val nodes = doc.getElementsByTagName(tag)
+                val removals = mutableListOf<Element>()
+                for (i in 0 until nodes.length) {
+                    val element = nodes.item(i) as? Element ?: continue
+                    if (element.getAttribute("android:name") == "android.permission.INTERNET") {
+                        removals += element
+                    }
+                }
+                for (element in removals) {
+                    val parent = element.parentNode
+                        ?: error("INTERNET permission element has no parent")
+                    parent.removeChild(element)
+                    internetPermissionsRemoved++
+                }
+            }
+        }
+
+        check(internetPermissionsRemoved > 0) {
+            "Expected android.permission.INTERNET in the source manifest. Refusing to report an offline build without removing it."
+        }
+        println(
+            "[Gboard Offline] Complete offline suite selected; removed " +
+                "$internetPermissionsRemoved INTERNET permission declaration(s)."
+        )
+    }
+}

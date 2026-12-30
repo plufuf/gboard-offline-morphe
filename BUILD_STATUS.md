@@ -1,32 +1,26 @@
 # Build status
 
-## Done
+## Implemented in source
 
-- [x] Identified exact target package, version, version code and ABI.
-- [x] Created a separate-package Gboard Offline patch targeting `com.google.android.inputmethod.latin.offline`.
-- [x] Added GIF/sticker feature-flag override without removing emoji resources.
-- [x] Added targeted suppression for identified telemetry and diagnostic paths.
-- [x] Cross-checked target DEX descriptors against a matching public 18.8.3 arm64 smali tree.
-- [x] Compiled the Kotlin patch source with the official Morphe Gradle plugin.
-- [x] Built the Android Morphe bundle with DEX.
-- [x] Verified the main `.mpp` ZIP and its `classes.dex` entry.
-- [x] Published `Gboard-Offline.mpp`, `patches-bundle.json` and `patches-list.json` to the repository.
-- [x] Configured a GitHub Actions workflow to rebuild and publish the source bundle on source changes.
+- [x] Exact Gboard 18.8.3.1022711984 arm64 target identified.
+- [x] Separate package identity for `com.google.android.inputmethod.latin.offline`.
+- [x] A one-click **complete offline suite** patch that depends on the clone, GIF/sticker override and targeted telemetry patches.
+- [x] Manifest patch to remove `android.permission.INTERNET` from the cloned app.
+- [x] Emoji path is intentionally retained by the GIF/sticker feature-flag patch.
 
-## Latest verified bundle
+## Pending verification / features
 
-- Version: `0.1.7`
-- Morphe Patcher: `2.9.2`
-- CI: [successful build](https://github.com/plufuf/gboard-offline-morphe/actions/runs/52726475136)
-- MPP: [Gboard-Offline.mpp](https://github.com/plufuf/gboard-offline-morphe/blob/main/Gboard-Offline.mpp)
-- SHA-256: `e3143b22002b82e4dc8524b6c826b1e016a5636d8c603ee2816288da33f87a6b`
+- [ ] CI build for the new complete offline suite.
+- [ ] Apply the MPP to the exact original APK and confirm manifest permissions in the generated APK.
+- [ ] Runtime-test install beside stock Gboard, typing, autocorrection, swipe, dictionaries, emoji and absence of GIF/sticker entry points.
+- [ ] Check that the keyboard cannot perform network requests on-device.
+- [ ] Implement the Local Model Host Binder SDK client and the AI Translate toolbar action with language choice, preview, stale-editor protection and apply/cancel.
+- [ ] Test local translation against an installed, Ready Host model on the actual device.
 
-## Still pending
+## Important
 
-- [ ] Apply the bundle to the exact original Gboard APK in Morphe.
-- [ ] Verify the generated app installs alongside stock Gboard.
-- [ ] Runtime-test keyboard UI, typing, autocorrection, swipe, dictionaries, emoji and disabled GIF/sticker surfaces.
-- [ ] Verify the targeted telemetry/reporting changes on-device.
-- [ ] Implement local RU↔EN AI translation through Local Model Host.
+The current deliverable is a Morphe patch bundle, not an APK. A successful DEX bundle build proves only that patch code compiles; it does not prove successful patch application or runtime behavior.
 
-The MPP is not an APK. No patched APK has been generated or device-tested. The earlier uploaded APK is not mounted in the current build session and must be supplied again for the final patch-and-test stage.
+The complete offline suite removes the keyboard app's Internet permission. This prevents the keyboard from downloading anything itself, including Host/model installers or dictionary updates. Install Local Model Host and download its model separately. The Local Model Host client SDK can perform Binder inference without the keyboard requesting Internet permission.
+
+Targeted telemetry hooks are not a global audit of every possible diagnostic path. Local AI translation is not yet implemented.
