@@ -87,6 +87,8 @@ public final class GboardOfflineTranslateRuntime {
     private static volatile TextView voiceStatusView;
     private static volatile TextView voiceTranscriptView;
     private static volatile Button voiceToggleButton;
+    private static volatile Button voiceApplyButton;
+    private static volatile boolean voiceAutoStartRequested;
     private static volatile String voiceTranscript = "";
     private static volatile String speechFailure;
 
@@ -264,6 +266,33 @@ public final class GboardOfflineTranslateRuntime {
         cancel.setOnClickListener(v -> panel.dismiss());
     }
 
+    /**
+     * Entry point for the real Gboard microphone command. Always consumes the stock event:
+     * even when permission/Host/model setup is missing, show a local explanation instead of
+     * allowing NGA/Google to take over as a cloud fallback.
+     */
+    public static boolean startNativeVoiceFromGboard() {
+        MAIN.post(() -> {
+            InputMethodService ime = activeService.get();
+            if (ime == null || !ime.isInputViewShown()) {
+                voiceAutoStartRequested = false;
+                toast(ime, "Open the keyboard before starting local voice typing.");
+                return;
+            }
+            voiceAutoStartRequested = true;
+            openVoicePanel();
+        });
+        return true;
+    }
+
+    private static void maybeAutoStartVoice(VoiceTarget target, PopupWindow panel, Button apply) {
+        if (!voiceAutoStartRequested) return;
+        if (target == null || panel == null || !panel.isShowing()
+                || !speechReady || speechClient == null) return;
+        voiceAutoStartRequested = false;
+        startVoiceCapture(target, panel, apply);
+    }
+
     private static void openVoicePanel() {
         InputMethodService ime = activeService.get();
         if (ime == null || !ime.isInputViewShown()) {
@@ -301,11 +330,14 @@ public final class GboardOfflineTranslateRuntime {
         voiceStatusView = status;
         voiceTranscriptView = transcript;
         voiceToggleButton = toggle;
+        voiceApplyButton = apply;
         activeVoiceTarget = target;
         voiceTranscript = "";
         panel.setOnDismissListener(() -> {
             if (activePanel == panel) activePanel = null;
             if (voicePanel == panel) voicePanel = null;
+            voiceAutoStartRequested = false;
+            voiceApplyButton = null;
             stopVoiceCapture();
             closeSpeechSession();
         });
@@ -326,6 +358,7 @@ public final class GboardOfflineTranslateRuntime {
         });
         cancel.setOnClickListener(v -> panel.dismiss());
         if (ime.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            voiceAutoStartRequested = false;
             status.setText("Microphone permission is required. No audio is recorded until you grant it.");
             Button settings = button(ime, "Open microphone permission settings");
             root.addView(settings, root.indexOfChild(toggle));
@@ -342,8 +375,9 @@ public final class GboardOfflineTranslateRuntime {
     private static void connectSpeechHost(InputMethodService ime, Button toggle,
                                           TextView status, PopupWindow panel) {
         if (speechReady && speechClient != null) {
-            status.setText("Local speech service is ready. Choose Start recording.");
+            status.setText("Local speech service is ready. Starting local recording…");
             toggle.setEnabled(true);
+            maybeAutoStartVoice(activeVoiceTarget, panel, voiceApplyButton);
             return;
         }
         if (speechConnecting) {
@@ -371,8 +405,9 @@ public final class GboardOfflineTranslateRuntime {
                     speechReady = true;
                     MAIN.post(() -> {
                         if (panel.isShowing()) {
-                            status.setText("Ready. Select a speech model in Local Model Host, then tap Start recording.");
+                            status.setText("Local speech service connected. Starting local recording…");
                             toggle.setEnabled(true);
+                            maybeAutoStartVoice(activeVoiceTarget, panel, voiceApplyButton);
                         }
                     });
                 }
@@ -390,12 +425,14 @@ public final class GboardOfflineTranslateRuntime {
         } catch (HostException error) {
             speechConnecting = false;
             speechReady = false;
+            voiceAutoStartRequested = false;
             status.setText("Local Model Host is missing or its signature is not trusted.");
             Button host = button(ime, "Open Local Model Host");
             ((LinearLayout) status.getParent()).addView(host);
             host.setOnClickListener(v -> openHostApp(ime));
         } catch (Throwable error) {
             speechConnecting = false;
+            voiceAutoStartRequested = false;
             status.setText("Could not connect to Local Model Host.");
         }
     }
