@@ -353,17 +353,22 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
                 val nodes = doc.getElementsByTagName(tag)
                 val matches = (0 until nodes.length).mapNotNull { nodes.item(it) as? Element }
                     .filter { it.getAttribute("name") == name }
-                check(matches.size == 1) { "Expected exactly one <$tag name='$name'> in Gboard's language catalog; found \${matches.size}." }
-                val array = matches.single()
-                val existing = (0 until array.childNodes.length)
-                    .mapNotNull { array.childNodes.item(it) as? Element }
-                    .filter { it.tagName == "item" }
-                    .map { it.textContent.trim() }
-                    .toSet()
-                additions.filterNot { it in existing }.forEach { value ->
-                    val item = doc.createElement("item")
-                    item.textContent = value
-                    array.appendChild(item)
+                check(matches.isNotEmpty()) {
+                    "Gboard language catalog array <$tag name='$name'> was not found."
+                }
+                // Apktool/Morphe may retain multiple qualified copies of one resource array.
+                // Update every decoded copy rather than assuming the resource appears once.
+                matches.forEach { array ->
+                    val existing = (0 until array.childNodes.length)
+                        .mapNotNull { array.childNodes.item(it) as? Element }
+                        .filter { it.tagName == "item" }
+                        .map { it.textContent.trim() }
+                        .toSet()
+                    additions.filterNot { it in existing }.forEach { value ->
+                        val item = doc.createElement("item")
+                        item.textContent = value
+                        array.appendChild(item)
+                    }
                 }
             }
             appendItems("string-array", "APKTOOL_DUMMYVAL_0x7f03000c", listOf("ru-ru", "kk-kz"))
