@@ -166,4 +166,21 @@ if "ModelImportActivity" not in xml:
     xml = xml.replace(marker, activity_tag + marker)
     manifest.write_text(xml, encoding="utf-8")
 
+tests = root / "app/src/test/java/com/leanbitlab/leantype/voice/offline/security/CallerCheckTest.kt"
+test_source = tests.read_text(encoding="utf-8")
+test_name = "gboardClonePackageIsTrustedOnlyByDebugPlugin"
+if test_name not in test_source:
+    closing = test_source.rfind("}")
+    if closing < 0:
+        raise SystemExit("CallerCheckTest.kt has no closing class brace")
+    test_case = """
+    @Test fun gboardClonePackageIsTrustedOnlyByDebugPlugin() {
+        val clone = listOf("com.google.android.inputmethod.latin.plu4ick")
+        assertTrue(CallerCheck.isTrusted(clone, true) { other })
+        assertFalse(CallerCheck.isTrusted(clone, false) { release })
+    }
+"""
+    test_source = test_source[:closing] + test_case + test_source[closing:]
+    tests.write_text(test_source, encoding="utf-8")
+
 print("Patched pinned LeanType Voice Plugin: debug-only Gboard clone IPC allowlist and standalone Whisper model importer.")

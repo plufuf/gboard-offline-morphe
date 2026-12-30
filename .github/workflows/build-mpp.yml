@@ -53,8 +53,9 @@ jobs:
           git -C "$VOICE_REPO" submodule update --init --recursive
           python3 tools/patch_leantype_voice_plugin.py "$VOICE_REPO"
           grep -F 'debugBuild && packages.any { it.startsWith("com.google.android.inputmethod.latin.") }' tools/patch_leantype_voice_plugin.py
+          grep -F 'gboardClonePackageIsTrustedOnlyByDebugPlugin' tools/patch_leantype_voice_plugin.py
           chmod +x "$VOICE_REPO/gradlew"
-          (cd "$VOICE_REPO" && ./gradlew :app:assembleDebug --no-daemon)
+          (cd "$VOICE_REPO" && ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon)
           mapfile -t voice_apks < <(find "$VOICE_REPO/app/build/outputs/apk" -type f -name '*.apk' -print | sort)
           if [[ "${#voice_apks[@]}" -lt 1 ]]; then
             echo "Gradle produced no APK files. Available output files:"
