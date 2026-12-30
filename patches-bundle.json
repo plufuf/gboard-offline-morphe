@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T12:05:56Z",
+  "created_at": "2026-12-30T12:16:17Z",
   "description": "Gboard Offline for Gboard 18.8.3 arm64: separate clone, removed GIF/sticker UI, Local Model Host AI Translate over Binder, targeted telemetry suppression and no keyboard INTERNET permission.",
   "download_url": "https://raw.githubusercontent.com/plufuf/gboard-offline-morphe/main/Gboard-Offline.mpp",
   "signature_download_url": "",
-  "version": "0.1.27"
+  "version": "0.1.28"
 }
