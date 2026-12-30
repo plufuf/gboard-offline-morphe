@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate it with :patches:generatePatchesList when publishing.",
-  "version": "0.1.78",
+  "version": "0.1.81",
   "patches": [
     {
       "name": "Block identified telemetry and diagnostic upload paths",
