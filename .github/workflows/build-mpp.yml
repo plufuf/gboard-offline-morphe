@@ -49,14 +49,14 @@ jobs:
           KK_CHECKSUM="ceada4347c423ea58a0ce51de85aeb89"
           KK_RAW_CHECKSUM="d30163fb4df81d0d6cc66b2da0efba67"
 
-          curl -fsSL --retry 3 "$RU_URL" -o patches/src/main/resources/dictionaries/main_ru_d3.dict
-          curl -fsSL --retry 3 "$KK_URL" -o patches/src/main/resources/dictionaries/main_kk_d3.dict
+          curl -fsSL --retry 3 "$RU_URL" -o patches/src/main/resources/dictionaries/ru-ru_d3.dict
+          curl -fsSL --retry 3 "$KK_URL" -o patches/src/main/resources/dictionaries/kk_d3.dict
 
-          test "$(stat -c%s patches/src/main/resources/dictionaries/main_ru_d3.dict)" = "$RU_SIZE"
-          test "$(stat -c%s patches/src/main/resources/dictionaries/main_kk_d3.dict)" = "$KK_SIZE"
+          test "$(stat -c%s patches/src/main/resources/dictionaries/ru-ru_d3.dict)" = "$RU_SIZE"
+          test "$(stat -c%s patches/src/main/resources/dictionaries/kk_d3.dict)" = "$KK_SIZE"
 
-          xz -t patches/src/main/resources/dictionaries/main_ru_d3.dict
-          xz -t patches/src/main/resources/dictionaries/main_kk_d3.dict
+          xz -t patches/src/main/resources/dictionaries/ru-ru_d3.dict
+          xz -t patches/src/main/resources/dictionaries/kk_d3.dict
 
           python3 - <<'PY'
           import hashlib
@@ -65,13 +65,13 @@ jobs:
 
           packs = {
               "Russian": (
-                  Path("patches/src/main/resources/dictionaries/main_ru_d3.dict"),
+                  Path("patches/src/main/resources/dictionaries/ru-ru_d3.dict"),
                   "4ef2bcecd16a88c56583150745fe6a7a",
                   "d38ec2df72abd24ffc74488b37bfeb8a",
                   15_224_804,
               ),
               "Kazakh": (
-                  Path("patches/src/main/resources/dictionaries/main_kk_d3.dict"),
+                  Path("patches/src/main/resources/dictionaries/kk_d3.dict"),
                   "ceada4347c423ea58a0ce51de85aeb89",
                   "d30163fb4df81d0d6cc66b2da0efba67",
                   4_493_764,
@@ -156,21 +156,17 @@ jobs:
           grep -F "Name: Gboard Offline" bundle-manifest.txt
           grep -F "Patcher-Version: 2.9.2" bundle-manifest.txt
 
-      - name: Verify packaged Russian and Kazakh dictionaries
+      - name: Verify packaged native Gboard d3 dictionaries
         shell: bash
         run: |
           set -euo pipefail
           BUNDLE="$(find patches/build/libs -maxdepth 1 -type f -name 'patches-*.mpp' ! -name '*-sources.mpp' ! -name '*-javadoc.mpp' -print -quit)"
-          unzip -p "$BUNDLE" dictionaries/main_ru_d3.dict > main_ru_d3.dict.xz
-          unzip -p "$BUNDLE" dictionaries/main_kk_d3.dict > main_kk_d3.dict.xz
-          xz -t main_ru_d3.dict.xz
-          xz -t main_kk_d3.dict.xz
-          python3 - <<'PY'
-          import lzma
-          for path in ("main_ru_d3.dict.xz", "main_kk_d3.dict.xz"):
-              with lzma.open(path, "rb") as stream:
-                  assert stream.read(4) == bytes.fromhex("9bc13afe"), path
-          PY
+          unzip -p "$BUNDLE" dictionaries/ru-ru_d3.dict > ru-ru_d3.dict.xz
+          unzip -p "$BUNDLE" dictionaries/kk_d3.dict > kk_d3.dict.xz
+          xz -t ru-ru_d3.dict.xz
+          xz -t kk_d3.dict.xz
+          test "$(stat -c%s ru-ru_d3.dict.xz)" = "15224804"
+          test "$(stat -c%s kk_d3.dict.xz)" = "4493764"
 
 
       - name: Verify Local Model Host runtime has collision-safe class names
