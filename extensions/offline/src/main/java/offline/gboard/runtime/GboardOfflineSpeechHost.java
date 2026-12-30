@@ -168,7 +168,7 @@ public final class GboardOfflineSpeechHost {
                         completed.countDown();
                     }
                 });
-            } catch (Throwable error) {
+            } catch (RemoteException | RuntimeException | Error error) {
                 try { readSide.close(); } catch (IOException ignored) {}
                 try { writeSide.close(); } catch (IOException ignored) {}
                 throw error;
