@@ -386,15 +386,17 @@ val gboardOfflineNativeVoicePatch = bytecodePatch(
         }) { "NGA voice handler event discriminator changed." }
         ngaHandle.addInstructions(0, """
             iget-object v23, p1, Lojj;->b:[Lqey;
-            const/4 v24, 0x0
+            const/16 v24, 0x0
             aget-object v23, v23, v24
             iget v23, v23, Lqey;->c:I
             const/16 v24, -0x273a
-            if-ne v23, v24, :gboard_offline_not_voice
+            move/from16 t0, v23
+            move/from16 t1, v24
+            if-ne t0, t1, :gboard_offline_not_voice
             invoke-static {}, Loffline/gboard/runtime/GboardOfflineTranslateRuntime;->startNativeVoiceFromGboard()Z
             move-result v23
             if-eqz v23, :gboard_offline_not_voice
-            const/4 v23, 0x1
+            const/16 v23, 0x1
             return v23
             :gboard_offline_not_voice
         """.trimIndent())
