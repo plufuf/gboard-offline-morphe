@@ -15,6 +15,9 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMuta
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import app.morphe.patcher.patch.resourcePatch
@@ -564,107 +567,111 @@ val disableGifsAndStickersKeepEmoji = bytecodePatch(
             """.trimIndent()
         )
 
-        patchExpressionFooterTabs()
+        patchExpressionKeyboardTypes()
         patchAccessPointCatalog()
-        println("[Gboard Offline] Forced GIF/sticker flags off and removed GIF/sticker tabs and Access Point tokens.")
+        println("[Gboard Offline] Forced GIF/sticker flags off, filtered expression keyboard types, and removed GIF/sticker Access Point tokens.")
     }
 }
 
-private fun BytecodePatchContext.patchExpressionFooterTabs() {
+private fun BytecodePatchContext.patchExpressionKeyboardTypes() {
+    // In Gboard 18.8.3, Lgzo;->a(EditorInfo,Z) is ExpressionCorpusManager:
+    // it builds the enabled corpus list from Lgzm.a (enabled_expression_keyboard_types).
+    // It is not a footer-tab factory. Filter the source string before the corpus list is built.
     val owner = mutableClassDefBy("Lgzo;")
     val method = owner.methods.singleOrNull {
         it.name == "a" &&
             it.returnType == "Lwyx;" &&
             it.parameterTypes.map { parameter -> parameter.toString() } ==
                 listOf("Landroid/view/inputmethod/EditorInfo;", "Z")
-    } ?: error("Gboard 18.8.3 expression footer factory Lgzo;->a(EditorInfo,Z) was not found")
+    } ?: error("Gboard 18.8.3 expression corpus manager Lgzo;->a(EditorInfo,Z) was not found")
 
     val implementation = method.implementation
-        ?: error("Expression footer factory has no DEX implementation")
+        ?: error("Expression corpus manager has no DEX implementation")
     check(implementation.registerCount == 14) {
-        "Unexpected Gboard 18.8.3 expression footer register layout: ${implementation.registerCount}"
+        "Unexpected Gboard 18.8.3 expression corpus register layout: ${implementation.registerCount}"
     }
     val instructions = implementation.instructions
-    val returnIndices = instructions.indices.filter { index ->
-        instructions[index].opcode.name == "RETURN_OBJECT"
+    val getterIndex = instructions.indices.singleOrNull { index ->
+        val reference = (instructions[index] as? ReferenceInstruction)?.reference as? MethodReference
+        instructions[index].opcode.name == "INVOKE_INTERFACE" &&
+            reference?.definingClass == "Lomh;" &&
+            reference.name == "g" &&
+            reference.parameterTypes.isEmpty() &&
+            reference.returnType == "Ljava/lang/Object;"
+    } ?: error("Expression corpus enabled-types getter Lomh;->g()Object was not found uniquely")
+
+    check(getterIndex + 2 < instructions.size) {
+        "Expression corpus enabled-types getter is truncated"
     }
-    check(returnIndices.isNotEmpty()) { "Expression footer factory has no object return" }
-    val returnSites = returnIndices.map { index ->
-        val register = (instructions[index] as? OneRegisterInstruction)?.registerA
-            ?: error("Expression footer return register is unavailable at instruction $index")
-        check(register < 16) {
-            "Expression footer return register v$register cannot be encoded by the filter invoke"
-        }
-        index to register
+    check(instructions[getterIndex + 1].opcode.name == "MOVE_RESULT_OBJECT") {
+        "Expression corpus enabled-types getter is not followed by move-result-object"
+    }
+    check(instructions[getterIndex + 2].opcode.name == "CHECK_CAST") {
+        "Expression corpus enabled-types result is not cast to CharSequence"
+    }
+    val resultRegister = (instructions[getterIndex + 1] as? OneRegisterInstruction)?.registerA
+        ?: error("Expression corpus enabled-types result register is unavailable")
+    val castRegister = (instructions[getterIndex + 2] as? OneRegisterInstruction)?.registerA
+        ?: error("Expression corpus enabled-types cast register is unavailable")
+    val castType = ((instructions[getterIndex + 2] as? ReferenceInstruction)?.reference as? TypeReference)?.type
+    check(resultRegister == castRegister && castType == "Ljava/lang/CharSequence;") {
+        "Expression corpus enabled-types result does not match the expected CharSequence register"
     }
 
     owner.addGboardOfflineHelper(
-        name = "morpheOfflineFilterExpressionTabs",
-        parameterTypes = listOf("Ljava/util/List;"),
-        returnType = "Lwyx;",
-        registerCount = 7,
+        name = "morpheOfflineFilterExpressionTypes",
+        parameterTypes = listOf("Ljava/lang/CharSequence;"),
+        returnType = "Ljava/lang/CharSequence;",
+        registerCount = 8,
         body = """
             new-instance v0, Ljava/util/ArrayList;
             invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
-            const/4 v5, 0x0
-            invoke-interface {p0}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+            if-eqz p0, :gboard_offline_expression_types_empty
+            invoke-virtual {p0}, Ljava/lang/Object;->toString()Ljava/lang/String;
             move-result-object v1
-
-            :gboard_offline_expression_loop
-            invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
-            move-result v2
-            if-eqz v2, :gboard_offline_expression_done
-            invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+            const-string v6, ","
+            invoke-virtual {v1, v6}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
             move-result-object v2
-            instance-of v3, v2, Lojs;
-            if-eqz v3, :gboard_offline_expression_keep
-            check-cast v2, Lojs;
-            iget-object v3, v2, Lojs;->c:Lqge;
-            if-eqz v3, :gboard_offline_expression_keep
-            iget-object v3, v3, Lqge;->m:Ljava/lang/String;
-            if-eqz v3, :gboard_offline_expression_keep
-            const-string v4, "gif_search_result"
-            invoke-virtual {v4, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-            move-result v4
-            if-nez v4, :gboard_offline_expression_removed
-            const-string v4, "sticker_search_result"
-            invoke-virtual {v4, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-            move-result v4
-            if-nez v4, :gboard_offline_expression_removed
+            array-length v3, v2
+            const/4 v4, 0x0
 
-            :gboard_offline_expression_keep
-            invoke-interface {v0, v2}, Ljava/util/Collection;->add(Ljava/lang/Object;)Z
-            move-result v4
-            goto :gboard_offline_expression_loop
+            :gboard_offline_expression_types_loop
+            if-ge v4, v3, :gboard_offline_expression_types_done
+            aget-object v5, v2, v4
+            const-string v6, "gif_search_result"
+            invoke-virtual {v6, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v6
+            if-nez v6, :gboard_offline_expression_types_next
+            const-string v6, "sticker_search_result"
+            invoke-virtual {v6, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v6
+            if-nez v6, :gboard_offline_expression_types_next
+            invoke-interface {v0, v5}, Ljava/util/Collection;->add(Ljava/lang/Object;)Z
+            move-result v6
 
-            :gboard_offline_expression_removed
-            const/4 v5, 0x1
-            goto :gboard_offline_expression_loop
+            :gboard_offline_expression_types_next
+            add-int/lit8 v4, v4, 0x1
+            goto :gboard_offline_expression_types_loop
 
-            :gboard_offline_expression_done
-            if-eqz v5, :gboard_offline_expression_unchanged
-            invoke-static {v0}, Lwyx;->n(Ljava/util/Collection;)Lwyx;
+            :gboard_offline_expression_types_done
+            const-string v6, ","
+            invoke-static {v6, v0}, Landroid/text/TextUtils;->join(Ljava/lang/CharSequence;Ljava/lang/Iterable;)Ljava/lang/String;
             move-result-object v0
             return-object v0
 
-            :gboard_offline_expression_unchanged
-            move-object v0, p0
+            :gboard_offline_expression_types_empty
+            const-string v0, ""
             return-object v0
         """.trimIndent()
     )
 
-    // The factory has multiple early-return paths in this Gboard build. Filter the
-    // returned footer collection at every exit, not just one arbitrarily selected branch.
-    // Insert from the end so earlier instruction indexes remain stable.
-    for ((returnIndex, returnRegister) in returnSites.asReversed()) {
-        method.addInstructions(
-            returnIndex,
-            """
-                invoke-static {v$returnRegister}, Lgzo;->morpheOfflineFilterExpressionTabs(Ljava/util/List;)Lwyx;
-                move-result-object v$returnRegister
-            """.trimIndent()
-        )
-    }
+    method.addInstructions(
+        getterIndex + 3,
+        """
+            invoke-static {v$resultRegister}, Lgzo;->morpheOfflineFilterExpressionTypes(Ljava/lang/CharSequence;)Ljava/lang/CharSequence;
+            move-result-object v$resultRegister
+        """.trimIndent()
+    )
 }
 
 private fun BytecodePatchContext.patchAccessPointCatalog() {
