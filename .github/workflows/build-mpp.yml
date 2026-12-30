@@ -54,8 +54,12 @@ jobs:
           python3 tools/patch_leantype_voice_plugin.py "$VOICE_REPO"
           chmod +x "$VOICE_REPO/gradlew"
           (cd "$VOICE_REPO" && ./gradlew :app:assembleDebug --no-daemon)
-          mapfile -t voice_apks < <(find "$VOICE_REPO/app/build/outputs/apk/debug" -type f -name '*.apk' -size +5M -print | sort)
-          test "${#voice_apks[@]}" -ge 1
+          mapfile -t voice_apks < <(find "$VOICE_REPO/app/build/outputs/apk" -type f -name '*.apk' -print | sort)
+          if [[ "${#voice_apks[@]}" -lt 1 ]]; then
+            echo "Gradle produced no APK files. Available output files:"
+            find "$VOICE_REPO/app/build/outputs" -maxdepth 6 -type f -print | sort || true
+            exit 1
+          fi
           selected_apk=""
           for candidate in "${voice_apks[@]}"; do
             if unzip -l "$candidate" | grep -Fq 'lib/arm64-v8a/libwhisper_jni.so'; then
