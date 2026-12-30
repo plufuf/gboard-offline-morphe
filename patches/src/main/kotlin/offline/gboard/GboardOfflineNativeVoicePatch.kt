@@ -362,6 +362,42 @@ val gboardOfflineNativeVoicePatch = bytecodePatch(
     dependsOn(gboardOfflineRuntimeCarrierPatch)
 
     execute {
+        // Gboard 18.8.3 has a second microphone route through NGA/Smart Dictation.
+        // Its LAUNCH_VOICE_IME event (0xD8C6 / -0x273a) reaches Liqp.handle() before
+        // the normal VoiceInputManager recognizer factory. Consume that event here and
+        // start our local Host UI/recorder, so NGA and its Google/S3 fallback never run.
+        val ngaSwitcher = mutableClassDefBy("Liqp;")
+        val ngaHandle = ngaSwitcher.methods.singleOrNull {
+            it.name == "g" && it.returnType == "Z" &&
+                it.parameterTypes.map(CharSequence::toString) == listOf("Lojj;")
+        } ?: error("Gboard 18.8.3 NGA VoiceInputHandlerSwitcher handle(Lojj;)Z changed")
+        check(ngaHandle.implementation != null) { "NGA voice handler has no implementation" }
+        check(ngaHandle.strings().contains("Handling LAUNCH_VOICE_IME [SDG]")) {
+            "NGA handler no longer contains the LAUNCH_VOICE_IME route marker."
+        }
+        val ngaInstructions = ngaHandle.implementation.instructions
+        check(ngaInstructions.any { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference
+            (reference as? FieldReference)?.let {
+                instruction.opcode == Opcode.IGET && it.definingClass == "Lqey;" &&
+                    it.name == "c" && it.type == "I"
+            } == true
+        }) { "NGA voice handler event discriminator changed." }
+        ngaHandle.addInstructions(0, """
+            iget-object v23, p1, Lojj;->b:[Lqey;
+            const/4 v24, 0x0
+            aget-object v23, v23, v24
+            iget v23, v23, Lqey;->c:I
+            const/16 v24, -0x273a
+            if-ne v23, v24, :gboard_offline_not_voice
+            invoke-static {}, Loffline/gboard/runtime/GboardOfflineTranslateRuntime;->startNativeVoiceFromGboard()Z
+            move-result v23
+            if-eqz v23, :gboard_offline_not_voice
+            const/4 v23, 0x1
+            return v23
+            :gboard_offline_not_voice
+        """.trimIndent())
+
         val contract = resolveContract()
         val owner = mutableClassDefBy(RECOGNIZER)
         if (contract.recognizer in owner.interfaces) throw PatchException("Gboard Offline native voice typing is already applied")
