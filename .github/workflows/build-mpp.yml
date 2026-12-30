@@ -54,12 +54,27 @@ jobs:
           python3 tools/patch_leantype_voice_plugin.py "$VOICE_REPO"
           chmod +x "$VOICE_REPO/gradlew"
           (cd "$VOICE_REPO" && ./gradlew :app:assembleDebug --no-daemon)
-          mapfile -t voice_apks < <(find "$VOICE_REPO/app/build/outputs/apk/debug" -type f -name '*.apk' -size +5M -print)
+          mapfile -t voice_apks < <(find "$VOICE_REPO/app/build/outputs/apk/debug" -type f -name '*.apk' -size +5M -print | sort)
           test "${#voice_apks[@]}" -ge 1
-          cp "${voice_apks[0]}" Gboard-Whisper-Engine.apk
+          selected_apk=""
+          for candidate in "${voice_apks[@]}"; do
+            if unzip -l "$candidate" | grep -Fq 'lib/arm64-v8a/libwhisper_jni.so'; then
+              selected_apk="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$selected_apk" ]]; then
+            echo "No generated debug APK contains the required arm64 Whisper JNI library."
+            for candidate in "${voice_apks[@]}"; do
+              echo "APK: $candidate"
+              unzip -l "$candidate" | grep -E '(^|/)lib/|whisper' || true
+            done
+            exit 1
+          fi
+          cp "$selected_apk" Gboard-Whisper-Engine.apk
           test -s Gboard-Whisper-Engine.apk
           unzip -l Gboard-Whisper-Engine.apk | grep -F 'lib/arm64-v8a/libwhisper_jni.so'
-          echo "Built the pinned GPL-3.0 LeanType Whisper companion with the Gboard host adapter."
+          echo "Built the pinned GPL-3.0 LeanType Whisper companion with the Gboard host adapter: $selected_apk."
 
       - name: Make Gradle bootstrap executable
         run: chmod +x ./gradlew
