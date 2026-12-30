@@ -14,11 +14,8 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
-import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import com.android.tools.smali.dexlib2.iface.reference.TypeReference
-import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import app.morphe.patcher.patch.resourcePatch
@@ -500,6 +497,13 @@ val disableGifsAndStickersKeepEmoji = bytecodePatch(
                 move-result v1
                 if-nez v1, :gboard_offline_force_true
 
+                # Check the string-valued expression corpus preference in the same
+                # generic Phenotype getter. This avoids fragile class/method searches.
+                const-string v1, "enabled_expression_keyboard_types"
+                invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-nez v1, :gboard_offline_expression_types
+
                 const-string v1, "enable_sticker_predictions_while_typing"
                 invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
                 move-result v1
@@ -552,6 +556,10 @@ val disableGifsAndStickersKeepEmoji = bytecodePatch(
 
                 goto :gboard_offline_keep_original_flag
 
+                :gboard_offline_expression_types
+                const-string v0, "smiley,emoticon,rich_symbol"
+                return-object v0
+
                 :gboard_offline_force_true
                 const/4 v0, 0x1
                 goto :gboard_offline_return_flag
@@ -568,74 +576,11 @@ val disableGifsAndStickersKeepEmoji = bytecodePatch(
             """.trimIndent()
         )
 
-        patchExpressionKeyboardTypes()
         patchAccessPointCatalog()
-        println("[Gboard Offline] Forced GIF/sticker flags off, filtered expression keyboard types, and removed GIF/sticker Access Point tokens.")
+        println("[Gboard Offline] Forced GIF/sticker flags off; expression corpus preference now returns only smiley/emoticon/rich_symbol; GIF/sticker Access Point tokens removed.")
     }
 }
 
-private fun BytecodePatchContext.patchExpressionKeyboardTypes() {
-    // Gboard 18.8.3 defines the expression corpus types in Lgzm.<clinit>:
-    // Lomk.e("enabled_expression_keyboard_types",
-    //        "smiley,gif_search_result,sticker_search_result,emoticon,rich_symbol").
-    // Change that default before the preference object is created. This avoids depending on
-    // the obfuscated parser/consumer call shape inside ExpressionCorpusManager.
-    val owner = mutableClassDefBy("Lgzm;")
-    val initializer = owner.methods.singleOrNull {
-        it.name == "<clinit>" && it.returnType == "V" && it.parameterTypes.isEmpty()
-    } ?: error("Gboard 18.8.3 expression corpus defaults Lgzm;-><clinit>()V were not found")
-
-    val instructions = initializer.implementation?.instructions
-        ?: error("Expression corpus defaults initializer has no DEX implementation")
-
-    fun stringAt(index: Int): String? {
-        if (index !in instructions.indices) return null
-        val opcode = instructions[index].opcode.name
-        if (opcode != "CONST_STRING" && opcode != "CONST_STRING_JUMBO") return null
-        val reference = (instructions[index] as? ReferenceInstruction)?.reference as? StringReference
-        return reference?.string
-    }
-
-    val keyIndexes = instructions.indices.filter {
-        stringAt(it) == "enabled_expression_keyboard_types"
-    }
-    check(keyIndexes.size == 1) {
-        "Expected one enabled_expression_keyboard_types default in Lgzm;-><clinit>()V, found ${keyIndexes.size}"
-    }
-
-    val keyIndex = keyIndexes.single()
-    val defaultIndex = keyIndex + 1
-    check(stringAt(defaultIndex) ==
-        "smiley,gif_search_result,sticker_search_result,emoticon,rich_symbol") {
-        "Unexpected enabled_expression_keyboard_types default value in Gboard 18.8.3"
-    }
-    check(defaultIndex + 1 < instructions.size) {
-        "Expression corpus default factory call is missing"
-    }
-
-    val factoryReference =
-        (instructions[defaultIndex + 1] as? ReferenceInstruction)?.reference as? MethodReference
-    check(instructions[defaultIndex + 1].opcode.name == "INVOKE_STATIC" &&
-        factoryReference != null &&
-        factoryReference.definingClass == "Lomk;" &&
-        factoryReference.name == "e" &&
-        factoryReference.parameterTypes.map { it.toString() } ==
-            listOf("Ljava/lang/String;", "Ljava/lang/String;") &&
-        factoryReference.returnType == "Lomh;") {
-        "Expression corpus default is not passed to the expected Lomk.e(String,String) factory"
-    }
-
-    val defaultRegister = (instructions[defaultIndex] as? OneRegisterInstruction)?.registerA
-        ?: error("Expression corpus default string register is unavailable")
-
-    // Replace only the default corpus list. "smiley", "emoticon" and "rich_symbol" remain,
-    // preserving the ordinary Emoji tabs while omitting GIF and sticker search corpora.
-    initializer.addInstructions(
-        defaultIndex + 1,
-        "const-string v$defaultRegister, \"smiley,emoticon,rich_symbol\""
-    )
-    println("[Gboard Offline] Expression corpus default filtered: retained smiley/emoticon/rich_symbol; removed GIF/sticker corpora.")
-}
 
 private fun BytecodePatchContext.patchAccessPointCatalog() {
     val owner = mutableClassDefBy("Lmwr;")
