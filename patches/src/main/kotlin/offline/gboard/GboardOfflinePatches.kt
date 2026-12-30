@@ -345,6 +345,63 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
         installRaw("ru-ru_d3.dict", ruBytes)
         installRaw("kk_d3.dict", kkBytes)
 
+        // Gboard's dictionary manager also indexes shipped d3 packs through metadata.json.
+        // Updating only arrays.xml registers a raw resource name but leaves the package manifest
+        // unaware of the model version/checksums. Upsert both locale entries in Google's native
+        // metadata format so the bundled assets and the pack registry agree.
+        val metadataFile = get("res/raw/metadata.json")
+        check(metadataFile.isFile) { "Gboard dictionary metadata res/raw/metadata.json was not found." }
+        var metadata = metadataFile.readText(Charsets.UTF_8)
+
+        fun upsertMetadataEntry(locale: String, entry: String) {
+            val entryPattern = Regex("""\\{\\s*"locale"\\s*:\\s*"$locale"\\s*,[^{}]*}""")
+            val existing = entryPattern.findAll(metadata).toList()
+            check(existing.size <= 1) { "Gboard metadata contains ${existing.size} entries for $locale." }
+            if (existing.size == 1) {
+                metadata = metadata.replaceRange(existing.single().range, entry)
+                return
+            }
+            val key = metadata.indexOf("\\"metadataEntries\\"")
+            check(key >= 0) { "Gboard metadataEntries array was not found." }
+            val open = metadata.indexOf('[', key)
+            check(open >= 0) { "Gboard metadataEntries array has no opening bracket." }
+            var depth = 0
+            var quoted = false
+            var escaped = false
+            var close = -1
+            for (index in open until metadata.length) {
+                val ch = metadata[index]
+                if (quoted) {
+                    if (escaped) escaped = false
+                    else if (ch == '\\\\') escaped = true
+                    else if (ch == '"') quoted = false
+                } else {
+                    when (ch) {
+                        '"' -> quoted = true
+                        '[' -> depth++
+                        ']' -> {
+                            depth--
+                            if (depth == 0) { close = index; break }
+                        }
+                    }
+                }
+            }
+            check(close > open) { "Gboard metadataEntries array is malformed." }
+            var previous = close - 1
+            while (previous > open && metadata[previous].isWhitespace()) previous--
+            val separator = if (metadata[previous] == '[') "" else ","
+            metadata = metadata.substring(0, close) + separator + "\\n    " + entry + "\\n" + metadata.substring(close)
+        }
+
+        val russianMetadata = """{"locale":"ru-RU","description":"ru_ru","update":"1788429351","filesize":"15224804","checksum":"4ef2bcecd16a88c56583150745fe6a7a","url":"https://www.gstatic.com/android/keyboard/dictionarypack/prod/ru-ru_d3_2026090309_f073a29a2cbe634bmain.dict","version":2026090309,"originalFileSize":"19911262","md5_checksum":"d38ec2df72abd24ffc74488b37bfeb8a"}"""
+        val kazakhMetadata = """{"locale":"kk","description":"kk_kz","update":"1782353758","filesize":"4493764","checksum":"ceada4347c423ea58a0ce51de85aeb89","url":"https://www.gstatic.com/android/keyboard/dictionarypack/prod/kk_d3_2026062501_d03c1a6f3a5d77f0main.dict","version":2026062501,"originalFileSize":"6321584","md5_checksum":"d30163fb4df81d0d6cc66b2da0efba67"}"""
+        upsertMetadataEntry("ru-RU", russianMetadata)
+        upsertMetadataEntry("kk", kazakhMetadata)
+        metadataFile.writeText(metadata, Charsets.UTF_8)
+        check(metadata.contains(russianMetadata) && metadata.contains(kazakhMetadata)) {
+            "Gboard metadata did not retain both native dictionary pack entries."
+        }
+
         decode("res/values*/arrays.xml")
         val arraysFile = get("res/values/arrays.xml")
         check(arraysFile.isFile) { "Gboard language dictionary catalog res/values/arrays.xml was not found." }
