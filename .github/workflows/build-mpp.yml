@@ -42,8 +42,9 @@ jobs:
           set -euo pipefail
           mkdir -p patches/src/main/resources/dictionaries
 
-          # Pinned from Gboard 18.8.3.1022711984 res/raw/metadata.json.
-          # These are genuine d3 packs for the exact Russian and Kazakh locales.
+          # Exact pack metadata from Gboard 18.8.3.1022711984.
+          # In this manifest, md5_checksum is the compressed-file MD5 and checksum
+          # is the MD5 of the decompressed d3 payload.
           RU_URL="https://www.gstatic.com/android/keyboard/dictionarypack/prod/ru-ru_d3_2026090309_f073a29a2cbe634bmain.dict"
           RU_SIZE="15224804"
           RU_CHECKSUM="d38ec2df72abd24ffc74488b37bfeb8a"
@@ -62,22 +63,24 @@ jobs:
           xz -t patches/src/main/resources/dictionaries/ru-ru_d3.dict
           xz -t patches/src/main/resources/dictionaries/kk_d3.dict
 
+          export RU_CHECKSUM RU_RAW_CHECKSUM KK_CHECKSUM KK_RAW_CHECKSUM
           python3 - <<'PY'
           import hashlib
           import lzma
+          import os
           from pathlib import Path
 
           packs = {
               "Russian": (
                   Path("patches/src/main/resources/dictionaries/ru-ru_d3.dict"),
-                  "d38ec2df72abd24ffc74488b37bfeb8a",
-              "4ef2bcecd16a88c56583150745fe6a7a",
+                  os.environ["RU_CHECKSUM"],
+                  os.environ["RU_RAW_CHECKSUM"],
                   15_224_804,
               ),
               "Kazakh": (
                   Path("patches/src/main/resources/dictionaries/kk_d3.dict"),
-                  "d30163fb4df81d0d6cc66b2da0efba67",
-              "ceada4347c423ea58a0ce51de85aeb89",
+                  os.environ["KK_CHECKSUM"],
+                  os.environ["KK_RAW_CHECKSUM"],
                   4_493_764,
               ),
           }
@@ -93,12 +96,17 @@ jobs:
               print(f"Verified native Gboard d3 pack: {language}, compressed={len(packed)}, raw={len(raw)} bytes.")
           PY
 
-      - name: Verify readable Kotlin patch source
+      - name: Verify readable Kotlin patch source and Gboard resource mapping
         run: |
           set -euo pipefail
           test -s patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           test -s patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
           grep -F "android.permission.RECORD_AUDIO" patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
+          grep -F 'dictionaries/ru-ru_d3.dict' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F 'dictionaries/kk_d3.dict' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F 'listOf("ru-ru", "kk")' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F '"@raw/ru-ru_d3", "@raw/kk_d3"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F 'Icon.createWithResource("android", android.R.drawable.ic_menu_edit)' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
 
       - name: Generate patch list
         run: ./gradlew :patches:generatePatchesList -Pversion=0.1.${{ github.run_number }} --no-daemon
