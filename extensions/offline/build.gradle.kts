@@ -30,8 +30,11 @@ android {
     buildFeatures { buildConfig = false }
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = true
-            proguardFiles("proguard-rules.pro")
+            // This DEX is merged into Gboard, whose own classes are heavily obfuscated.
+            // R8 renamed synthetic lambda classes to global names such as La/Lb, which
+            // collided with unrelated Gboard classes at runtime. Keep every extension
+            // class in its original package namespace.
+            isMinifyEnabled = false
         }
     }
 }
