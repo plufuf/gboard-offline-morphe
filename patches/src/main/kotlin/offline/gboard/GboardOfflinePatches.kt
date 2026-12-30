@@ -226,9 +226,9 @@ internal val gboardOfflineSuggestionDefaults = bytecodePatch(
         val owner = mutableClassDefBy("Lpki;")
         val onCreate = owner.methods.singleOrNull {
             it.name == "onCreate" && it.returnType == "V" && it.parameterTypes.isEmpty()
-        } ?: error("Gboard 18.8.3 Application startup Lpki;->onCreate()V was not found")
-        check(onCreate.implementation?.registerCount == 12) {
-            "Unexpected Lpki;->onCreate()V register frame"
+        } ?: error("Gboard 18.8.3 InputMethodService startup Lpki;->onCreate()V was not found")
+        check(onCreate.implementation?.registerCount == 11) {
+            "Unexpected Gboard 18.8.3 Lpki;->onCreate()V register frame (expected 11 locals)"
         }
         owner.addGboardOfflineHelper(
             name = "morpheOfflineSeedSuggestionDefaults",
