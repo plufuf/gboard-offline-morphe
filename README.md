@@ -42,17 +42,21 @@ The files are downloaded from Google's Gboard dictionary-pack CDN and checked ag
 
 The extension contains a Binder client for Local Model Host (`app.johninnl.modelhost`). AI Translate sends selected text through `TaskRequests.translate(text, language)`, displays a preview, and only inserts the result after **Apply**. There is no online translation fallback. A text model must be installed, enabled, and ready in Local Model Host.
 
-Voice typing uses Android `AudioRecord` and Local Model Host's `SpeechSession`. It requires microphone permission for the cloned keyboard and a compatible speech model selected and ready in Local Model Host. Speech model installation/download is done by the Host app, not by the keyboard.
+Voice typing now uses the pinned upstream [LeanType Voice Plugin](https://github.com/LeanBitLab/LeanType-Voice-Plugin) (GPL-3.0), built from commit `b4435dfd4ca19df4143883c2dc1485eb8fb227c8`. The companion APK embeds the upstream Whisper.cpp JNI engine and AIDL service. The Gboard extension streams local 16 kHz PCM audio to that service; it does not use Android SpeechRecognizer, Google speech, S3 or a cloud fallback.
 
-The 0.1.44 device report showed that neither tool was available. Source inspection found an invalid Apktool dummy drawable ID that aborted registration of the shared AI Access Point; the runtime now uses a system drawable instead. This is a source-level correction, not proof that translation or speech works on-device.
+Install `Gboard-Whisper-Engine.apk` from the same GitHub Actions artifact as the Morphe bundle. Open **Gboard Offline Whisper Engine**, download a multilingual model in the device browser, tap **Import Whisper model**, and select the downloaded file. For this 8 GB device, the upstream multilingual Base Q5_1 model (~57 MB file, ~220 MB RAM measured by upstream) is a reasonable starting point; Tiny is faster, while Small uses more memory. [Multilingual Base model download](https://github.com/LeanBitLab/leantype-whisper-models/releases/download/v1.0.0/leantype-whisper-base-q5_1.bin) · [Upstream model catalogue](https://github.com/LeanBitLab/LeanType-Voice-Plugin/blob/master/docs/MODELS.md).
 
-See the [Local Model Host developer setup](https://nl-morphe-patches-ed90fa.gitlab.io/en/developers/local-ai/install/) and [Gboard Local AI guide](https://nl-morphe-patches-ed90fa.gitlab.io/en/guides/local-ai/).
+The Gboard clone still needs microphone permission. If the companion APK or a ready Whisper model is missing, local voice input reports an error and does not fall back online.
+
+AI Translate remains backed by Local Model Host and still requires a ready local text model. Its end-to-end operation has not yet been verified on the device.
+
+See [UPSTREAM_LICENSES.md](UPSTREAM_LICENSES.md) for source provenance and license obligations.
 
 ## Build verification and limits
 
 - Official Morphe Gradle plugin: `software.morphe.patches` 2.3.1.
 - Morphe Patcher API: 2.9.2.
-- CI build **0.1.21** passed. A dedicated DEX check confirms the Local Model Host runtime, `ModelHostClient`, `HostSession` and translation UI classes survived R8 in the packaged extension.
+- CI builds the Morphe patch bundle and the pinned GPL-3.0 Whisper companion APK. The companion is checked for its ARM64 `libwhisper_jni.so`; the extension is checked for the AIDL client contract.
 - A successful bundle build does **not** prove that the patch applies to the target APK or that the keyboard works on-device.
 - The original uploaded APK is not available in the current build session; no patched APK or device runtime test has been produced.
 - The original Gboard APK is not mounted in this session; applying and runtime-testing the finished patch still requires the exact original APK.
