@@ -43,6 +43,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * Local-only Translate Access Point for the cloned Gboard 18.8.3.
@@ -59,9 +60,7 @@ public final class GboardOfflineTranslateRuntime {
     private static final int ICON_RESOURCE = 0x7f0804b7;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final ExecutorService WORK = Executors.newSingleThreadExecutor(
-        r -> new Thread(r, "gboard-offline-local-ai")
-    );
+    private static final ExecutorService WORK = Executors.newSingleThreadExecutor(new WorkerThreadFactory());
 
     private static volatile WeakReference<InputMethodService> activeService = new WeakReference<>(null);
     private static volatile ModelHostClient client;
@@ -70,6 +69,13 @@ public final class GboardOfflineTranslateRuntime {
     private static volatile PopupWindow activePanel;
 
     private GboardOfflineTranslateRuntime() {}
+
+    private static final class WorkerThreadFactory implements ThreadFactory {
+        @Override
+        public Thread newThread(Runnable runnable) {
+            return new Thread(runnable, "gboard-offline-local-ai");
+        }
+    }
 
     public static Object includeOrderCatalog(Context context, Object original) {
         if (context == null || !CLONE_PACKAGE.equals(context.getPackageName())
