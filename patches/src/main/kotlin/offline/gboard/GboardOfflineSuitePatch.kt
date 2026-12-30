@@ -26,13 +26,13 @@ private val GBOARD_OFFLINE_SUITE_TARGET = Compatibility(
 /**
  * One-click entry point for the actual offline clone.
  *
- * Selecting this patch pulls in the separate-package clone, the GIF/sticker flag override,
- * and the identified telemetry suppressors. It then removes INTERNET from the cloned app
- * manifest. Local Model Host inference uses Binder and does not need INTERNET in the client.
+ * Selecting this patch pulls in the separate-package clone, GIF/sticker UI suppression,
+ * identified telemetry suppressors and the Local Model Host AI Translate runtime. It then
+ * removes INTERNET from the cloned app manifest. Binder inference does not need INTERNET.
  */
 val enforceGboardOfflineSuite = resourcePatch(
     name = "Gboard Offline — complete offline suite (select this)",
-    description = "Applies the separate Gboard clone, disables GIFs/stickers, suppresses identified telemetry, and removes the keyboard's Internet permission.",
+    description = "Clones Gboard, removes GIF/sticker UI, adds Local Model Host AI Translate, suppresses identified telemetry, and removes the keyboard's Internet permission.",
     default = true
 ) {
     compatibleWith(GBOARD_OFFLINE_SUITE_TARGET)
