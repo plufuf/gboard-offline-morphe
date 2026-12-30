@@ -272,7 +272,7 @@ public final class GboardOfflineTranslateRuntime {
      * allowing NGA/Google to take over as a cloud fallback.
      */
     public static boolean startNativeVoiceFromGboard() {
-        MAIN.post(() -> {
+        Runnable launch = () -> {
             InputMethodService ime = activeService.get();
             if (ime == null || !ime.isInputViewShown()) {
                 voiceAutoStartRequested = false;
@@ -281,7 +281,9 @@ public final class GboardOfflineTranslateRuntime {
             }
             voiceAutoStartRequested = true;
             openVoicePanel();
-        });
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) launch.run();
+        else MAIN.post(launch);
         return true;
     }
 
@@ -326,6 +328,11 @@ public final class GboardOfflineTranslateRuntime {
         root.addView(apply);
         root.addView(cancel);
         PopupWindow panel = showPanel(ime, root);
+        if (!panel.isShowing()) {
+            voiceAutoStartRequested = false;
+            toast(ime, "Could not open the local voice panel. Google dictation was not started.");
+            return;
+        }
         voicePanel = panel;
         voiceStatusView = status;
         voiceTranscriptView = transcript;
@@ -394,13 +401,15 @@ public final class GboardOfflineTranslateRuntime {
             made.connect(ime.getApplicationContext(), new ConnectionListener() {
                 @Override public void onConnected(HostStatus hostStatus, HostCapabilities capabilities) {
                     speechConnecting = false;
-                    if (!capabilities.supports("speech")) {
+                    if (capabilities == null || !capabilities.supports("speech")) {
                         speechReady = false;
+                        voiceAutoStartRequested = false;
                         MAIN.post(() -> {
-                            if (panel.isShowing()) status.setText("This Local Model Host version does not advertise speech recognition.");
+                            if (panel.isShowing()) status.setText("This Local Model Host version does not advertise speech recognition. No Google fallback is used.");
                             toggle.setEnabled(false);
                         });
                         made.close();
+                        if (speechClient == made) speechClient = null;
                         return;
                     }
                     speechReady = true;
