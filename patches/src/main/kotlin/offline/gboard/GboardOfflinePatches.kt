@@ -215,7 +215,7 @@ private val gboardLauncherEntryPatch = bytecodePatch(
  * A new package ID means the stock app's existing preference values are not inherited.
  * We seed only once so the user can turn suggestions off later in Gboard settings.
  */
-private val gboardOfflineSuggestionDefaults = bytecodePatch(
+internal val gboardOfflineSuggestionDefaults = bytecodePatch(
     name = null,
     description = "Enable the local suggestion strip, word suggestions and next-word prediction by default in the new clone.",
     default = true
@@ -307,7 +307,7 @@ private val gboardOfflineSuggestionDefaults = bytecodePatch(
  * stock main_en_us_d3.dict resource. Do not substitute AOSP BinaryDictionary v2 files here:
  * Gboard's d3 reader expects its own serialized model container.
  */
-private val gboardOfflineLanguageDictionaries = resourcePatch(
+internal val gboardOfflineLanguageDictionaries = resourcePatch(
     name = null,
     description = "Add offline Russian and Kazakh word dictionaries to Gboard's local suggestion engine.",
     default = true
