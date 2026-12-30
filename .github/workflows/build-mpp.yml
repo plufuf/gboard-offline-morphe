@@ -32,29 +32,63 @@ jobs:
       - name: Make Gradle bootstrap executable
         run: chmod +x ./gradlew
 
-      - name: Fetch and verify offline Russian and Kazakh dictionaries
+      - name: Fetch and verify native Google Gboard d3 dictionaries
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p patches/src/main/resources/dictionaries
-          DICT_REV="055ac0eaa9864297e8da04c32759a68c3ea18bcf"
-          curl -fsSL "https://raw.githubusercontent.com/GPLaider/keliboard-dictionaries/$DICT_REV/dictionaries/main_ru__experimental.dict" -o /tmp/main_ru__experimental.dict
-          curl -fsSL "https://raw.githubusercontent.com/GPLaider/keliboard-dictionaries/$DICT_REV/dictionaries/main_kk__experimental.dict" -o /tmp/main_kk__experimental.dict
-          echo "806243bb3b799ef89c3aa1a147b5d12d2ec19271c6b3c0bbff7147af14c14c01  /tmp/main_ru__experimental.dict" | sha256sum -c -
-          echo "166f60a0d3e11055215a5d3ee42ac6ce806d3d1a3fbc3137351c178bb667e58b  /tmp/main_kk__experimental.dict" | sha256sum -c -
-          xz --threads=0 -9e -c /tmp/main_ru__experimental.dict > patches/src/main/resources/dictionaries/main_ru_d3.dict
-          xz --threads=0 -9e -c /tmp/main_kk__experimental.dict > patches/src/main/resources/dictionaries/main_kk_d3.dict
+
+          # Pinned from Gboard 18.8.3.1022711984 res/raw/metadata.json.
+          # These are genuine d3 packs for the exact Russian and Kazakh locales.
+          RU_URL="https://www.gstatic.com/android/keyboard/dictionarypack/prod/ru-ru_d3_2026090309_f073a29a2cbe634bmain.dict"
+          RU_SIZE="15224804"
+          RU_CHECKSUM="4ef2bcecd16a88c56583150745fe6a7a"
+          RU_RAW_CHECKSUM="d38ec2df72abd24ffc74488b37bfeb8a"
+          KK_URL="https://www.gstatic.com/android/keyboard/dictionarypack/prod/kk_d3_2026062501_d03c1a6f3a5d77f0main.dict"
+          KK_SIZE="4493764"
+          KK_CHECKSUM="ceada4347c423ea58a0ce51de85aeb89"
+          KK_RAW_CHECKSUM="d30163fb4df81d0d6cc66b2da0efba67"
+
+          curl -fsSL --retry 3 "$RU_URL" -o patches/src/main/resources/dictionaries/main_ru_d3.dict
+          curl -fsSL --retry 3 "$KK_URL" -o patches/src/main/resources/dictionaries/main_kk_d3.dict
+
+          test "$(stat -c%s patches/src/main/resources/dictionaries/main_ru_d3.dict)" = "$RU_SIZE"
+          test "$(stat -c%s patches/src/main/resources/dictionaries/main_kk_d3.dict)" = "$KK_SIZE"
+
           xz -t patches/src/main/resources/dictionaries/main_ru_d3.dict
           xz -t patches/src/main/resources/dictionaries/main_kk_d3.dict
-          test "$(stat -c%s patches/src/main/resources/dictionaries/main_ru_d3.dict)" -gt 65536
-          test "$(stat -c%s patches/src/main/resources/dictionaries/main_kk_d3.dict)" -gt 65536
-          python3 - <<PY
+
+          python3 - <<'PY'
+          import hashlib
           import lzma
-          for path in ("patches/src/main/resources/dictionaries/main_ru_d3.dict", "patches/src/main/resources/dictionaries/main_kk_d3.dict"):
-              with lzma.open(path, "rb") as stream:
-                  assert stream.read(4) == bytes.fromhex("9bc13afe"), path
+          from pathlib import Path
+
+          packs = {
+              "Russian": (
+                  Path("patches/src/main/resources/dictionaries/main_ru_d3.dict"),
+                  "4ef2bcecd16a88c56583150745fe6a7a",
+                  "d38ec2df72abd24ffc74488b37bfeb8a",
+                  15_224_804,
+              ),
+              "Kazakh": (
+                  Path("patches/src/main/resources/dictionaries/main_kk_d3.dict"),
+                  "ceada4347c423ea58a0ce51de85aeb89",
+                  "d30163fb4df81d0d6cc66b2da0efba67",
+                  4_493_764,
+              ),
+          }
+          for language, (path, compressed_md5, raw_md5, expected_size) in packs.items():
+              packed = path.read_bytes()
+              assert len(packed) == expected_size, (language, len(packed), expected_size)
+              actual_packed = hashlib.md5(packed).hexdigest()
+              raw = lzma.decompress(packed)
+              actual_raw = hashlib.md5(raw).hexdigest()
+              assert actual_packed == compressed_md5, (language, "compressed MD5", actual_packed)
+              assert actual_raw == raw_md5, (language, "decompressed MD5", actual_raw)
+              assert len(raw) > 64 * 1024, (language, "unexpectedly small d3 payload")
+              print(f"Verified native Gboard d3 pack: {language}, compressed={len(packed)}, raw={len(raw)} bytes.")
           PY
-          echo "Verified AOSP BinaryDictionary v2 payloads; XZ files are ready for Gboard res/raw."
+
       - name: Verify readable Kotlin patch source
         run: |
           set -euo pipefail
