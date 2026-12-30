@@ -594,7 +594,8 @@ private fun BytecodePatchContext.patchExpressionKeyboardTypes() {
     val getterIndex = instructions.indices.singleOrNull { index ->
         val reference = (instructions[index] as? ReferenceInstruction)?.reference as? MethodReference
         instructions[index].opcode.name == "INVOKE_INTERFACE" &&
-            reference?.definingClass == "Lomh;" &&
+            reference != null &&
+            reference.definingClass == "Lomh;" &&
             reference.name == "g" &&
             reference.parameterTypes.isEmpty() &&
             reference.returnType == "Ljava/lang/Object;"
