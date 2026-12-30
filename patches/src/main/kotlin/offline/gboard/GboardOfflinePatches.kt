@@ -486,24 +486,17 @@ internal val gboardOfflineLocalTranslateAccessPointCatalog = resourcePatch(
             "Gboard res/values*/arrays.xml resources were not found."
         }
 
-        // In the exact 18.8.3 release, the Access Point allow-list is resource
-        // 0x7f0300d9. Its stable decoded markers map to the existing "translate"
-        // and "sticker" entries; matching both avoids depending on Apktool's dummy name.
-        val translateMarker = "@string/APKTOOL_DUMMYVAL_0x7f1404bf"
-        val stickerMarker = "@string/APKTOOL_DUMMYVAL_0x7f1404bb"
+        // Apktool exposes the resource ID as the array's own name, not as
+        // the values of its <item> children. The previous implementation
+        // incorrectly searched for string markers inside those children.
+        val resourceName = "APKTOOL_DUMMYVAL_0x7f0300d9"
         var matchedArrays = 0
         arraysFiles.forEach { file ->
             document(file.absolutePath).use { doc ->
                 val nodes = doc.getElementsByTagName("string-array")
                 val matches = (0 until nodes.length)
                     .mapNotNull { nodes.item(it) as? Element }
-                    .filter { array ->
-                        val entries = (0 until array.childNodes.length)
-                            .mapNotNull { array.childNodes.item(it) as? Element }
-                            .filter { it.tagName == "item" }
-                            .map { it.textContent.trim() }
-                        translateMarker in entries && stickerMarker in entries
-                    }
+                    .filter { it.getAttribute("name") == resourceName }
                 matches.forEach { array ->
                     matchedArrays++
                     val entries = (0 until array.childNodes.length)
@@ -526,7 +519,7 @@ internal val gboardOfflineLocalTranslateAccessPointCatalog = resourcePatch(
             }
         }
         check(matchedArrays >= 1) {
-            "Gboard 18.8.3 Access Point allow-list (resource 0x7f0300d9) was not found."
+            "Gboard 18.8.3 Access Point allow-list (resource 0x7f0300d9 / $resourceName) was not found."
         }
         println("[Gboard Offline] Added gboard_offline_ai_translate to the native Access Point allow-list in $matchedArrays resource array(s).")
     }
