@@ -27,7 +27,7 @@ val downloadHostSdk = tasks.register("downloadHostSdk") {
 android {
     namespace = "offline.gboard.runtime"
     defaultConfig { minSdk = 26 }
-    buildFeatures { buildConfig = false }
+    buildFeatures { buildConfig = false; aidl = true }
     buildTypes {
         getByName("release") {
             // This DEX is merged into Gboard, whose own classes are heavily obfuscated.
