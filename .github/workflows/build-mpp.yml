@@ -31,8 +31,20 @@ jobs:
       - name: Make Gradle bootstrap executable
         run: chmod +x ./gradlew
 
+      - name: Restore Kotlin patch source
+        run: |
+          set -euo pipefail
+          gzip -dc patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt.gz > patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          test -s patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+
       - name: Generate patch list
         run: ./gradlew :patches:generatePatchesList -Pversion=0.1.${{ github.run_number }} --no-daemon
+
+      - name: Check expected patches were discovered
+        run: |
+          grep -F "Install Gboard Offline beside original" patches-list.json
+          grep -F "Disable GIFs and Stickers (keep Emoji)" patches-list.json
+          grep -F "Block identified telemetry and diagnostic upload paths" patches-list.json
 
       - name: Build Android Morphe bundle (DEX)
         run: ./gradlew :patches:buildAndroid -Pversion=0.1.${{ github.run_number }} -PpatchesName="Gboard Offline" --no-daemon
@@ -52,8 +64,8 @@ jobs:
           set -euo pipefail
           BUNDLE="$(find patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit)"
           cp "$BUNDLE" Gboard-Offline.mpp
-          VERSION="0.1.${{ github.run_number }}"
-          CREATED="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          export VERSION="0.1.${{ github.run_number }}"
+          export CREATED="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           python3 - <<'PY'
           import json, os
           with open("patches-bundle.json", "w", encoding="utf-8") as f:
@@ -73,9 +85,6 @@ jobs:
             git commit -m "chore: publish Morphe bundle [skip ci]"
             git push
           fi
-        env:
-          VERSION: "0.1.${{ github.run_number }}"
-          CREATED: ${{ github.run_started_at }}
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
