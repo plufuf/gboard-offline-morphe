@@ -318,8 +318,8 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
             loader.getResourceAsStream(path)?.use { it.readBytes() }
                 ?: error("Bundled dictionary resource '$path' was not found. Check the CI dictionary download step.")
 
-        val ruBytes = readDictionary("dictionaries/main_ru_d3.dict")
-        val kkBytes = readDictionary("dictionaries/main_kk_d3.dict")
+        val ruBytes = readDictionary("dictionaries/ru-ru_d3.dict")
+        val kkBytes = readDictionary("dictionaries/kk_d3.dict")
         val xzMagic = byteArrayOf(0xFD.toByte(), 0x37, 0x7A, 0x58, 0x5A, 0x00)
         // XZ compression can legitimately shrink the Kazakh corpus below 1 MiB.
         // Validate a conservative lower bound and the complete six-byte XZ stream magic;
@@ -342,8 +342,8 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
             output.parentFile?.mkdirs()
             output.writeBytes(bytes)
         }
-        installRaw("main_ru_d3.dict", ruBytes)
-        installRaw("main_kk_d3.dict", kkBytes)
+        installRaw("ru-ru_d3.dict", ruBytes)
+        installRaw("kk_d3.dict", kkBytes)
 
         decode("res/values*/arrays.xml")
         val arraysFile = get("res/values/arrays.xml")
@@ -385,8 +385,8 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
             val dictionaryArrays = findCatalog("array", "@raw/main_en_us_d3")
             val versionArrays = findCatalog("integer-array", "2026080409")
 
-            appendItems(localeArrays, listOf("ru-ru", "kk-kz"))
-            appendItems(dictionaryArrays, listOf("@raw/main_ru_d3", "@raw/main_kk_d3"))
+            appendItems(localeArrays, listOf("ru-ru", "kk"))
+            appendItems(dictionaryArrays, listOf("@raw/ru-ru_d3", "@raw/kk_d3"))
             appendItems(versionArrays, listOf("2026090309", "2026062501"))
 
             // Each catalog is a parallel list. Validate every decoded/qualified copy.
