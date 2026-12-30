@@ -354,14 +354,14 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
         var metadata = metadataFile.readText(Charsets.UTF_8)
 
         fun upsertMetadataEntry(locale: String, entry: String) {
-            val entryPattern = Regex("""\\{\\s*"locale"\\s*:\\s*"$locale"\\s*,[^{}]*}""")
+            val entryPattern = Regex("""\{\s*"locale"\s*:\s*"$locale"\s*,[^{}]*}""")
             val existing = entryPattern.findAll(metadata).toList()
             check(existing.size <= 1) { "Gboard metadata contains ${existing.size} entries for $locale." }
             if (existing.size == 1) {
                 metadata = metadata.replaceRange(existing.single().range, entry)
                 return
             }
-            val key = metadata.indexOf("\\"metadataEntries\\"")
+            val key = metadata.indexOf("\"metadataEntries\"")
             check(key >= 0) { "Gboard metadataEntries array was not found." }
             val open = metadata.indexOf('[', key)
             check(open >= 0) { "Gboard metadataEntries array has no opening bracket." }
@@ -373,7 +373,7 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
                 val ch = metadata[index]
                 if (quoted) {
                     if (escaped) escaped = false
-                    else if (ch == '\\\\') escaped = true
+                    else if (ch == '\\') escaped = true
                     else if (ch == '"') quoted = false
                 } else {
                     when (ch) {
@@ -390,7 +390,7 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
             var previous = close - 1
             while (previous > open && metadata[previous].isWhitespace()) previous--
             val separator = if (metadata[previous] == '[') "" else ","
-            metadata = metadata.substring(0, close) + separator + "\\n    " + entry + "\\n" + metadata.substring(close)
+            metadata = metadata.substring(0, close) + separator + "\n    " + entry + "\n" + metadata.substring(close)
         }
 
         val russianMetadata = """{"locale":"ru-RU","description":"ru_ru","update":"1788429351","filesize":"15224804","checksum":"4ef2bcecd16a88c56583150745fe6a7a","url":"https://www.gstatic.com/android/keyboard/dictionarypack/prod/ru-ru_d3_2026090309_f073a29a2cbe634bmain.dict","version":2026090309,"originalFileSize":"19911262","md5_checksum":"d38ec2df72abd24ffc74488b37bfeb8a"}"""
