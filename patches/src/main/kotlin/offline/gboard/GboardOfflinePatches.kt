@@ -342,7 +342,7 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
             output.parentFile?.mkdirs()
             output.writeBytes(bytes)
         }
-        installRaw("ru-ru_d3.dict", ruBytes)
+        installRaw("ru_ru_d3.dict", ruBytes)
         installRaw("kk_d3.dict", kkBytes)
 
         // Gboard's dictionary manager also indexes shipped d3 packs through metadata.json.
@@ -443,7 +443,7 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
             val versionArrays = findCatalog("integer-array", "2026080409")
 
             appendItems(localeArrays, listOf("ru-ru", "kk"))
-            appendItems(dictionaryArrays, listOf("@raw/ru-ru_d3", "@raw/kk_d3"))
+            appendItems(dictionaryArrays, listOf("@raw/ru_ru_d3", "@raw/kk_d3"))
             appendItems(versionArrays, listOf("2026090309", "2026062501"))
 
             // Each catalog is a parallel list. Validate every decoded/qualified copy.
