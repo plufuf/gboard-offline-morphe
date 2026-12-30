@@ -38,6 +38,17 @@ jobs:
           test -s patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           test -s patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
 
+      - name: Preserve restored Kotlin source for source-level fixes
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: preserve readable patch source [skip ci]"
+            git push
+          fi
+
       - name: Generate patch list
         run: ./gradlew :patches:generatePatchesList -Pversion=0.1.${{ github.run_number }} --no-daemon
 
