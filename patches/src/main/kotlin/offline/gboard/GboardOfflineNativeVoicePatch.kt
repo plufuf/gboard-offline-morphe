@@ -409,21 +409,20 @@ val gboardOfflineNativeVoicePatch = bytecodePatch(
     dependsOn(gboardOfflineRuntimeCarrierPatch)
 
     execute {
-        // Gboard 18.8.3 has a second microphone route through NGA/Smart Dictation.
-        // Its LAUNCH_VOICE_IME event (0xD8C6 / -0x273a) reaches Liqp.handle() before
-        // the normal VoiceInputManager recognizer factory. Consume that event here and
-        // start our local Host UI/recorder, so NGA and its Google/S3 fallback never run.
+        // Keep Gboard's NGA switcher and route microphone launches to its stock fallback
+        // VoiceInputManager. The recognizer factory below is replaced with our local Whisper
+        // adapter, so this bypasses NGA/Google dictation without bypassing Gboard's callback
+        // lifecycle, listening UI, and transcript result handling.
         val ngaSwitcher = mutableClassDefBy("Liqp;")
         val ngaHandle = ngaSwitcher.methods.singleOrNull {
             it.name == "g" && it.returnType == "Z" &&
                 it.parameterTypes.map(CharSequence::toString) == listOf("Lojj;")
         } ?: error("Gboard 18.8.3 NGA VoiceInputHandlerSwitcher handle(Lojj;)Z changed")
-        val ngaImplementation = ngaHandle.implementation
+        val ngaInstructions = ngaHandle.implementation?.instructions
             ?: error("NGA voice handler has no implementation")
         check(ngaHandle.strings().contains("Handling LAUNCH_VOICE_IME [SDG]")) {
             "NGA handler no longer contains the LAUNCH_VOICE_IME route marker."
         }
-        val ngaInstructions = ngaImplementation.instructions
         check(ngaInstructions.any { instruction ->
             val reference = (instruction as? ReferenceInstruction)?.reference
             (reference as? FieldReference)?.let {
@@ -440,10 +439,9 @@ val gboardOfflineNativeVoicePatch = bytecodePatch(
             move/from16 t0, v23
             move/from16 t1, v24
             if-ne t0, t1, :gboard_offline_not_voice
-            invoke-static {}, Loffline/gboard/runtime/GboardOfflineTranslateRuntime;->startNativeVoiceFromGboard()Z
+            iget-object v23, p0, Liqp;->g:Lsmk;
+            invoke-interface {v23, p1}, Lsmk;->g(Lojj;)Z
             move-result v23
-            if-eqz v23, :gboard_offline_not_voice
-            const/16 v23, 0x1
             return v23
             :gboard_offline_not_voice
         """.trimIndent())
