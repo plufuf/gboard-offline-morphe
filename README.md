@@ -24,10 +24,15 @@ The descriptors were cross-checked against a public 18.8.3 release smali tree. F
 
 ## Build
 
-Requires JDK 17+ and Maven Central access. The project is pinned to Gradle 9.9.4 and Kotlin 2.4.21 and targets Morphe Patcher 2.9.2.
+Requires JDK 17+ plus Maven Central and JitPack access. GitHub Actions builds the bundle automatically on source changes. The project is pinned to Gradle 9.9.4 and Kotlin 2.4.21 and targets Morphe Patcher 2.9.1-dev.13.
 
 ```bash
 ./gradlew clean jar
 ```
 
 Expected output: `build/libs/Gboard-Offline-0.1.0.mpp`. This output still needs Morphe validation against the exact APK and phone testing.
+
+
+## Build artifact
+
+Open the repository's **Actions** tab and download the `Gboard-Offline-MPP` artifact from a successful `Build Gboard Offline Morphe bundle` run. The artifact is a patch bundle, not an APK; load it in Morphe and validate it against the exact target APK before installing anything.

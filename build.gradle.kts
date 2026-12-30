@@ -8,10 +8,12 @@ version = providers.gradleProperty("version").get()
 repositories {
     mavenCentral()
     google()
+    maven("https://jitpack.io")
 }
 
 dependencies {
-    compileOnly("io.github.morpheapp:morphe-patcher:2.9.2")
+    // Compile against the public Morphe Patcher API. Morphe supplies its runtime when loading the bundle.
+    compileOnly("io.github.morpheapp:morphe-patcher:2.9.1-dev.13")
 }
 
 kotlin {
@@ -33,8 +35,8 @@ tasks.jar {
                 "Name" to "Gboard Offline custom Gboard patches",
                 "Version" to project.version.toString(),
                 "Description" to "Gboard 18.8.3 arm64 clone, GIF/sticker flag, identified telemetry suppression.",
-                "Author" to "Custom local bundle",
-                "Patcher-Version" to "2.9.2"
+                "Author" to "plufuf",
+                "Patcher-Version" to "2.9.1-dev.13"
             )
         )
     }

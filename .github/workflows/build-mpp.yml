@@ -1,0 +1,55 @@
+name: Build Gboard Offline Morphe bundle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-mpp.yml"
+      - "src/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Download and verify Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://services.gradle.org/distributions/gradle-9.9.4-bin.zip -o gradle.zip
+          echo "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b  gradle.zip" | sha256sum -c -
+          unzip -q gradle.zip
+
+      - name: Restore patch source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/main/kotlin/offline/gboard
+          gzip -dc src/main/kotlin/offline/gboard/GboardOfflinePatches.kt.gz > src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          test -s src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+
+      - name: Compile Morphe bundle
+        run: ./gradle-9.9.4/bin/gradle --no-daemon clean jar --stacktrace
+
+      - name: Upload MPP bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gboard-Offline-MPP
+          path: build/libs/Gboard-Offline-0.1.0.mpp
+          if-no-files-found: error
+          retention-days: 14
