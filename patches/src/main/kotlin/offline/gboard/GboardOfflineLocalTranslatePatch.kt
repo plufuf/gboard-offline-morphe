@@ -84,7 +84,7 @@ val gboardOfflineLocalTranslatePatch = bytecodePatch(
             versionCodes = mapOf(app.morphe.patcher.patch.SupportedAbi.ARM64_V8A to 176125038)
         ))
     ))
-    dependsOn(gboardOfflineRuntimeCarrierPatch, disableGifsAndStickersKeepEmoji)
+    dependsOn(gboardOfflineRuntimeCarrierPatch, disableGifsAndStickersKeepEmoji, gboardOfflineDisableGoogleTranslate)
 
     execute {
         // Add our token to the Gboard Access Point ordering catalogue.
