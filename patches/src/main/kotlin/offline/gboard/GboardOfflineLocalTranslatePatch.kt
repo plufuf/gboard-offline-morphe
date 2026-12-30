@@ -112,14 +112,21 @@ val gboardOfflineLocalTranslatePatch = bytecodePatch(
         } ?: error("18.8.3 Access Point controller constructor changed")
         val controllerInstructions = controllerConstructor.implementation?.instructions
             ?: error("Access Point controller constructor has no body")
-        val controllerReturns = controllerInstructions.indices.filter {
-            controllerInstructions[it].opcode.name == "RETURN_VOID"
+        // dexlib's Opcode.name spelling can differ across the Morphe smali build:
+        // normalize both enum-style RETURN_VOID and textual return-void forms.
+        val controllerReturns = controllerInstructions.indices.filter { index ->
+            controllerInstructions[index].opcode.name.lowercase().replace('_', '-') == "return-void"
         }
-        check(controllerReturns.size == 1) { "Expected one Access Point controller constructor return" }
-        controllerConstructor.addInstructions(
-            controllerReturns.single(),
+        check(controllerReturns.isNotEmpty()) {
+            "Access Point controller constructor has no return-void exit"
+        }
+        val afterControllerCreated =
             "invoke-static {p0, p1}, Loffline/gboard/runtime/GboardOfflineTranslateRuntime;->afterControllerCreated(Ljava/lang/Object;Landroid/content/Context;)V"
-        )
+        // Insert before every exit, not just an assumed single return. Work backwards so
+        // earlier instruction indices remain stable as instructions are inserted.
+        controllerReturns.asReversed().forEach { returnIndex ->
+            controllerConstructor.addInstructions(returnIndex, afterControllerCreated)
+        }
 
         // Keep the live InputMethodService reference only for the active editor session.
         val imeOwner = mutableClassDefBy("Lpki;")
