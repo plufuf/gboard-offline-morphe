@@ -24,9 +24,13 @@ The stock Gboard package is kept unchanged. The clone package is `com.google.and
 ## What the complete suite does
 
 1. **Separate app identity:** package, authorities, app-defined permissions, processes, metadata and label are rewritten for the clone.
-2. **GIFs and stickers:** forces Gboard 18.8.3's `disable_gifs_stickers` feature flag while preserving ordinary Emoji.
+2. **GIFs and stickers:** forces the GIF/sticker feature gates off, filters `gif_search` and `sticker` from the Access Point order catalog, and removes `gif_search_result` / `sticker_search_result` from the expression footer list. Ordinary Emoji are preserved. This is a source-level patch; the final APK still needs target-APK and device verification.
 3. **Identified telemetry:** suppresses the documented Clearcut/Primes, WorkManager ping, native crash sidecar, App Doctor/Lifeboat and reporting-widget paths. This is targeted suppression, not a proof that every diagnostic path is gone.
 4. **No keyboard Internet permission:** removes `android.permission.INTERNET` from the cloned APK manifest. Gboard itself cannot open ordinary network sockets after this patch. This also disables online downloads and cloud features owned by the keyboard.
+
+## Local suggestions status
+
+The clone has a first-run initializer for Gboard 18.8.3's `show_suggestion_strip`, `show_suggestions`, and `next_word_prediction` preferences. It seeds them to `true` only once, so the user can subsequently change them in Gboard settings. This enables the controls; it does **not** bundle or copy the language-specific dictionary / prediction model files. Those model packs and learned user data still need separate provisioning and runtime verification.
 
 ## Local Model Host status
 
