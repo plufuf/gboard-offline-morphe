@@ -300,9 +300,10 @@ private val gboardOfflineSuggestionDefaults = bytecodePatch(
 }
 
 /**
- * Register real offline Russian and Kazakh AOSP binary dictionaries in Gboard 18.8.3's
- * Delight resource catalog. The files are XZ-compressed at build time, like the stock
- * main_en_us_d3.dict resource, and are sourced from CC BY 4.0 word lists.
+ * Register genuine Gboard d3 dictionary packs for Russian and Kazakh in Gboard 18.8.3.
+ * These are downloaded from the same Google dictionary-pack CDN and format family as the
+ * stock main_en_us_d3.dict resource. Do not substitute AOSP BinaryDictionary v2 files here:
+ * Gboard's d3 reader expects its own serialized model container.
  */
 private val gboardOfflineLanguageDictionaries = resourcePatch(
     name = null,
@@ -324,16 +325,16 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
         // Validate a conservative lower bound and the complete six-byte XZ stream magic;
         // CI separately decompresses each payload and checks the AOSP BinaryDictionary v2 header.
         check(ruBytes.size > 64 * 1024) {
-            "Russian offline dictionary resource is unexpectedly small: ${ruBytes.size} bytes."
+            "Russian Gboard d3 pack is unexpectedly small: ${ruBytes.size} bytes."
         }
         check(ruBytes.copyOfRange(0, 6).contentEquals(xzMagic)) {
-            "Russian offline dictionary is not XZ-compressed (bad magic)."
+            "Russian Gboard d3 pack is not XZ-compressed (bad magic)."
         }
         check(kkBytes.size > 64 * 1024) {
-            "Kazakh offline dictionary resource is unexpectedly small: ${kkBytes.size} bytes."
+            "Kazakh Gboard d3 pack is unexpectedly small: ${kkBytes.size} bytes."
         }
         check(kkBytes.copyOfRange(0, 6).contentEquals(xzMagic)) {
-            "Kazakh offline dictionary is not XZ-compressed (bad magic)."
+            "Kazakh Gboard d3 pack is not XZ-compressed (bad magic)."
         }
 
         fun installRaw(name: String, bytes: ByteArray) {
@@ -386,7 +387,7 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
 
             appendItems(localeArrays, listOf("ru-ru", "kk-kz"))
             appendItems(dictionaryArrays, listOf("@raw/main_ru_d3", "@raw/main_kk_d3"))
-            appendItems(versionArrays, listOf("2026123001", "2026123002"))
+            appendItems(versionArrays, listOf("2026090309", "2026062501"))
 
             // Each catalog is a parallel list. Validate every decoded/qualified copy.
             val counts = listOf(localeArrays, dictionaryArrays, versionArrays)
@@ -395,7 +396,7 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
                 "Gboard locale, raw-dictionary and version arrays are not aligned: $counts"
             }
         }
-        println("[Gboard Offline] Added compressed offline dictionaries: Russian=\${ruBytes.size} bytes, Kazakh=\${kkBytes.size} bytes; locale registry updated.")
+        println("[Gboard Offline] Added native Gboard d3 packs: Russian=\${ruBytes.size} bytes, Kazakh=\${kkBytes.size} bytes; locale registry updated.")
     }
 }
 
