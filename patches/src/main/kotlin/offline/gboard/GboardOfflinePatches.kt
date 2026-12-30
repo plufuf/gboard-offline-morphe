@@ -300,6 +300,86 @@ private val gboardOfflineSuggestionDefaults = bytecodePatch(
 }
 
 /**
+ * Register real offline Russian and Kazakh AOSP binary dictionaries in Gboard 18.8.3's
+ * Delight resource catalog. The files are XZ-compressed at build time, like the stock
+ * main_en_us_d3.dict resource, and are sourced from CC BY 4.0 word lists.
+ */
+private val gboardOfflineLanguageDictionaries = resourcePatch(
+    name = null,
+    description = "Add offline Russian and Kazakh word dictionaries to Gboard's local suggestion engine.",
+    default = true
+) {
+    compatibleWith(GBOARD_1883_RELEASE)
+
+    execute {
+        val loader = object {}.javaClass.classLoader
+        fun readDictionary(path: String): ByteArray =
+            loader.getResourceAsStream(path)?.use { it.readBytes() }
+                ?: error("Bundled dictionary resource '$path' was not found. Check the CI dictionary download step.")
+
+        val ruBytes = readDictionary("dictionaries/main_ru_d3.dict")
+        val kkBytes = readDictionary("dictionaries/main_kk_d3.dict")
+        val xzMagic = byteArrayOf(0xFD.toByte(), 0x37, 0x7A, 0x58, 0x5A, 0x00)
+        check(ruBytes.size > 1024 * 1024 && ruBytes.copyOfRange(0, 6).contentEquals(xzMagic)) {
+            "Russian offline dictionary is missing or is not XZ-compressed."
+        }
+        check(kkBytes.size > 1024 * 1024 && kkBytes.copyOfRange(0, 6).contentEquals(xzMagic)) {
+            "Kazakh offline dictionary is missing or is not XZ-compressed."
+        }
+
+        fun installRaw(name: String, bytes: ByteArray) {
+            val output = get("res/raw/$name", false)
+            output.parentFile?.mkdirs()
+            output.writeBytes(bytes)
+        }
+        installRaw("main_ru_d3.dict", ruBytes)
+        installRaw("main_kk_d3.dict", kkBytes)
+
+        decode("res/values*/arrays.xml")
+        val arraysFile = get("res/values/arrays.xml")
+        check(arraysFile.isFile) { "Gboard language dictionary catalog res/values/arrays.xml was not found." }
+        document(arraysFile.absolutePath).use { doc ->
+            doc.documentElement ?: error("Gboard arrays.xml has no root element.")
+            fun appendItems(tag: String, name: String, additions: List<String>) {
+                val nodes = doc.getElementsByTagName(tag)
+                val matches = (0 until nodes.length).mapNotNull { nodes.item(it) as? Element }
+                    .filter { it.getAttribute("name") == name }
+                check(matches.size == 1) { "Expected exactly one <$tag name='$name'> in Gboard's language catalog; found \${matches.size}." }
+                val array = matches.single()
+                val existing = (0 until array.childNodes.length)
+                    .mapNotNull { array.childNodes.item(it) as? Element }
+                    .filter { it.tagName == "item" }
+                    .map { it.textContent.trim() }
+                    .toSet()
+                additions.filterNot { it in existing }.forEach { value ->
+                    val item = doc.createElement("item")
+                    item.textContent = value
+                    array.appendChild(item)
+                }
+            }
+            appendItems("string-array", "APKTOOL_DUMMYVAL_0x7f03000c", listOf("ru-ru", "kk-kz"))
+            appendItems("array", "APKTOOL_DUMMYVAL_0x7f03000d", listOf("@raw/main_ru_d3", "@raw/main_kk_d3"))
+            appendItems("integer-array", "APKTOOL_DUMMYVAL_0x7f03000e", listOf("2026123001", "2026123002"))
+            fun itemCount(tag: String, name: String): Int {
+                val nodes = doc.getElementsByTagName(tag)
+                val array = (0 until nodes.length).mapNotNull { nodes.item(it) as? Element }
+                    .single { it.getAttribute("name") == name }
+                return (0 until array.childNodes.length).count {
+                    (array.childNodes.item(it) as? Element)?.tagName == "item"
+                }
+            }
+            val counts = listOf(
+                itemCount("string-array", "APKTOOL_DUMMYVAL_0x7f03000c"),
+                itemCount("array", "APKTOOL_DUMMYVAL_0x7f03000d"),
+                itemCount("integer-array", "APKTOOL_DUMMYVAL_0x7f03000e")
+            )
+            check(counts.distinct().size == 1) { "Gboard locale, raw-dictionary and version arrays are not aligned: $counts" }
+        }
+        println("[Gboard Offline] Added compressed offline dictionaries: Russian=\${ruBytes.size} bytes, Kazakh=\${kkBytes.size} bytes; locale registry updated.")
+    }
+}
+
+/**
  * Install a separately named Gboard application. The original com.google... package is not changed.
  */
 val installGboardOfflineBesideOriginal = resourcePatch(
@@ -308,7 +388,7 @@ val installGboardOfflineBesideOriginal = resourcePatch(
     default = false
 ) {
     compatibleWith(GBOARD_1883_RELEASE)
-    dependsOn(gboardAaptWorkaround, gboardSignatureBypass, gboardPhenotypeResilience, gboardLauncherEntryPatch, gboardOfflineSuggestionDefaults)
+    dependsOn(gboardAaptWorkaround, gboardSignatureBypass, gboardPhenotypeResilience, gboardLauncherEntryPatch, gboardOfflineSuggestionDefaults, gboardOfflineLanguageDictionaries)
 
     val packageSuffix by stringOption(
         key = "packageSuffix",

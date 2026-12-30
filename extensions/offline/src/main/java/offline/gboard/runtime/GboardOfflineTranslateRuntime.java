@@ -2,10 +2,19 @@ package offline.gboard.runtime;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.net.Uri;
+import android.provider.Settings;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Icon;
 import android.inputmethodservice.InputMethodService;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
@@ -33,7 +42,9 @@ import app.johninnl.modelhost.api.HostStatus;
 import app.johninnl.modelhost.api.ModelHostClient;
 import app.johninnl.modelhost.api.ProviderDiscovery;
 import app.johninnl.modelhost.api.RequestHandle;
+import app.johninnl.modelhost.api.ResultListener;
 import app.johninnl.modelhost.api.SessionOptions;
+import app.johninnl.modelhost.api.SpeechSession;
 import app.johninnl.modelhost.api.TaskRequests;
 
 import org.json.JSONObject;
@@ -41,9 +52,12 @@ import org.json.JSONObject;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Local-only Translate Access Point for the cloned Gboard 18.8.3.
@@ -60,20 +74,39 @@ public final class GboardOfflineTranslateRuntime {
     private static final int ICON_RESOURCE = 0x7f0804b7;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final ExecutorService WORK = Executors.newSingleThreadExecutor(new WorkerThreadFactory());
+    private static final ExecutorService WORK = Executors.newSingleThreadExecutor(new WorkerThreadFactory("gboard-offline-local-ai"));
+    private static final ExecutorService VOICE_WORK = Executors.newSingleThreadExecutor(new WorkerThreadFactory("gboard-offline-voice"));
 
     private static volatile WeakReference<InputMethodService> activeService = new WeakReference<>(null);
     private static volatile ModelHostClient client;
     private static volatile HostSession session;
     private static volatile boolean connecting;
     private static volatile PopupWindow activePanel;
+    private static volatile ModelHostClient speechClient;
+    private static volatile SpeechSession speechSession;
+    private static volatile boolean speechConnecting;
+    private static volatile boolean speechReady;
+    private static volatile boolean voiceActive;
+    private static volatile AudioRecord activeRecorder;
+    private static volatile VoiceTarget activeVoiceTarget;
+    private static volatile PopupWindow voicePanel;
+    private static volatile TextView voiceStatusView;
+    private static volatile TextView voiceTranscriptView;
+    private static volatile Button voiceToggleButton;
+    private static volatile String voiceTranscript = "";
+
+    private static final int SPEECH_SAMPLE_RATE = 16000;
+    private static final int SPEECH_CHUNK_SAMPLES = 8000;
+    private static final int SPEECH_ACK_TIMEOUT_SECONDS = 12;
 
     private GboardOfflineTranslateRuntime() {}
 
     private static final class WorkerThreadFactory implements ThreadFactory {
+        private final String threadName;
+        WorkerThreadFactory(String threadName) { this.threadName = threadName; }
         @Override
         public Thread newThread(Runnable runnable) {
-            return new Thread(runnable, "gboard-offline-local-ai");
+            return new Thread(runnable, threadName);
         }
     }
 
@@ -127,7 +160,7 @@ public final class GboardOfflineTranslateRuntime {
             setIcon.invoke(builder, 0);
             iconField.set(builder, Icon.createWithResource(context, ICON_RESOURCE));
             titleField.set(builder, "AI Translate");
-            setClick.invoke(builder, (Runnable) () -> MAIN.post(GboardOfflineTranslateRuntime::openTranslatePanel));
+            setClick.invoke(builder, (Runnable) () -> MAIN.post(GboardOfflineTranslateRuntime::openToolsPanel));
             Object accessPoint = build.invoke(builder);
             register.invoke(controller, accessPoint, false);
         } catch (Throwable error) {
@@ -145,37 +178,62 @@ public final class GboardOfflineTranslateRuntime {
         InputMethodService current = activeService.get();
         if (current == receiver) {
             activeService.clear();
+            stopVoiceCapture();
             closePanel();
             releaseHost();
+            releaseSpeechHost();
         }
     }
 
-    private static void openTranslatePanel() {
+    private static void openToolsPanel() {
         InputMethodService ime = activeService.get();
         if (ime == null || !ime.isInputViewShown()) {
-            toast(ime, "Open the keyboard and select text to translate.");
+            toast(ime, "Open the keyboard first.");
             return;
         }
-        Snapshot snapshot = Snapshot.capture(ime);
-        if (snapshot == null) {
-            toast(ime, "Select text first. Local translation never reads the whole conversation.");
-            return;
-        }
+        LinearLayout root = panelRoot(ime);
+        addLabel(ime, root, "AI tools · Local Model Host", 18, true);
+        addLabel(ime, root, "Local translation and voice typing. Audio and text stay on this device.", 14, false);
+        Button translate = button(ime, "Translate selected text");
+        Button voice = button(ime, "Voice typing");
+        Button cancel = button(ime, "Cancel");
+        root.addView(translate);
+        root.addView(voice);
+        root.addView(cancel);
+        PopupWindow panel = showPanel(ime, root);
+        translate.setOnClickListener(v -> {
+            Snapshot snapshot = Snapshot.capture(ime);
+            if (snapshot == null) {
+                toast(ime, "Select text first, then choose Translate.");
+                return;
+            }
+            panel.dismiss();
+            MAIN.post(() -> openTranslationPanel(snapshot));
+        });
+        voice.setOnClickListener(v -> {
+            panel.dismiss();
+            MAIN.post(GboardOfflineTranslateRuntime::openVoicePanel);
+        });
+        cancel.setOnClickListener(v -> panel.dismiss());
+    }
 
+    private static void openTranslationPanel(Snapshot snapshot) {
+        InputMethodService ime = snapshot.ime;
+        if (!snapshot.isCurrent()) {
+            toast(ime, "The selected text changed. Select it again.");
+            return;
+        }
         LinearLayout root = panelRoot(ime);
         addLabel(ime, root, "AI Translate · Local Model Host", 18, true);
         addLabel(ime, root, "Selected text: " + truncate(snapshot.text, 180), 14, false);
-
         Spinner languages = new Spinner(ime);
         String[] names = { "Russian", "English", "Kazakh", "German", "French", "Spanish" };
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(ime,
-            android.R.layout.simple_spinner_item, names);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(ime, android.R.layout.simple_spinner_item, names);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         languages.setAdapter(adapter);
         languages.setSelection(0);
         root.addView(languages, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(48, ime)));
-
         LinearLayout actions = new LinearLayout(ime);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button translate = button(ime, "Translate");
@@ -183,11 +241,357 @@ public final class GboardOfflineTranslateRuntime {
         actions.addView(translate, new LinearLayout.LayoutParams(0, dp(48, ime), 1));
         actions.addView(cancel, new LinearLayout.LayoutParams(0, dp(48, ime), 1));
         root.addView(actions);
-
         PopupWindow panel = showPanel(ime, root);
         translate.setOnClickListener(v -> startTranslate(snapshot,
             String.valueOf(languages.getSelectedItem()), panel));
         cancel.setOnClickListener(v -> panel.dismiss());
+    }
+
+    private static void openVoicePanel() {
+        InputMethodService ime = activeService.get();
+        if (ime == null || !ime.isInputViewShown()) {
+            toast(ime, "Open the keyboard first.");
+            return;
+        }
+        VoiceTarget target = VoiceTarget.capture(ime);
+        if (target == null) {
+            toast(ime, "Voice typing is unavailable in this secure or inactive text field.");
+            return;
+        }
+        LinearLayout root = panelRoot(ime);
+        addLabel(ime, root, "Voice typing · Local Model Host", 18, true);
+        TextView status = new TextView(ime);
+        status.setText("Connecting to the local speech service…");
+        status.setTextSize(14);
+        status.setTextColor(Color.DKGRAY);
+        root.addView(status);
+        TextView transcript = new TextView(ime);
+        transcript.setText("Transcript will appear here.");
+        transcript.setTextSize(16);
+        transcript.setTextColor(Color.BLACK);
+        transcript.setMinHeight(dp(72, ime));
+        root.addView(transcript);
+        Button toggle = button(ime, "Start recording");
+        toggle.setEnabled(false);
+        Button apply = button(ime, "Insert text");
+        apply.setEnabled(false);
+        Button cancel = button(ime, "Cancel");
+        root.addView(toggle);
+        root.addView(apply);
+        root.addView(cancel);
+        PopupWindow panel = showPanel(ime, root);
+        voicePanel = panel;
+        voiceStatusView = status;
+        voiceTranscriptView = transcript;
+        voiceToggleButton = toggle;
+        activeVoiceTarget = target;
+        voiceTranscript = "";
+        panel.setOnDismissListener(() -> {
+            if (activePanel == panel) activePanel = null;
+            if (voicePanel == panel) voicePanel = null;
+            stopVoiceCapture();
+            closeSpeechSession();
+        });
+        apply.setOnClickListener(v -> {
+            String text = voiceTranscript == null ? "" : voiceTranscript.trim();
+            if (text.isEmpty()) {
+                toast(ime, "There is no recognized text to insert.");
+                return;
+            }
+            if (!target.isCurrent()) {
+                panel.dismiss();
+                toast(ime, "The text field changed. Nothing was inserted.");
+                return;
+            }
+            boolean inserted = target.connection.commitText(text, 1);
+            panel.dismiss();
+            toast(ime, inserted ? "Voice text inserted." : "Could not insert voice text.");
+        });
+        cancel.setOnClickListener(v -> panel.dismiss());
+        if (ime.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            status.setText("Microphone permission is required. No audio is recorded until you grant it.");
+            Button settings = button(ime, "Open microphone permission settings");
+            root.addView(settings, root.indexOfChild(toggle));
+            settings.setOnClickListener(v -> openAppSettings(ime));
+            return;
+        }
+        toggle.setOnClickListener(v -> {
+            if (voiceActive) stopVoiceCapture();
+            else startVoiceCapture(target, panel, apply);
+        });
+        connectSpeechHost(ime, toggle, status, panel);
+    }
+
+    private static void connectSpeechHost(InputMethodService ime, Button toggle,
+                                          TextView status, PopupWindow panel) {
+        if (speechReady && speechClient != null) {
+            status.setText("Local speech service is ready. Choose Start recording.");
+            toggle.setEnabled(true);
+            return;
+        }
+        if (speechConnecting) {
+            status.setText("Local speech service is still connecting…");
+            return;
+        }
+        speechConnecting = true;
+        try {
+            ComponentName component = new ComponentName(HOST_PACKAGE, HOST_SERVICE);
+            ProviderDiscovery.verifySigner(ime, component, HOST_SIGNER);
+            ModelHostClient made = new ModelHostClient(component, command -> MAIN.post(command));
+            speechClient = made;
+            made.connect(ime.getApplicationContext(), new ConnectionListener() {
+                @Override public void onConnected(HostStatus hostStatus, HostCapabilities capabilities) {
+                    speechConnecting = false;
+                    if (!capabilities.supports("speech")) {
+                        speechReady = false;
+                        MAIN.post(() -> {
+                            if (panel.isShowing()) status.setText("This Local Model Host version does not advertise speech recognition.");
+                            toggle.setEnabled(false);
+                        });
+                        made.close();
+                        return;
+                    }
+                    speechReady = true;
+                    MAIN.post(() -> {
+                        if (panel.isShowing()) {
+                            status.setText("Ready. Select a speech model in Local Model Host, then tap Start recording.");
+                            toggle.setEnabled(true);
+                        }
+                    });
+                }
+                @Override public void onDisconnected(HostException error) {
+                    speechConnecting = false;
+                    speechReady = false;
+                    speechSession = null;
+                    speechClient = null;
+                    MAIN.post(() -> {
+                        if (panel.isShowing()) status.setText("Local Model Host disconnected: " + error.code);
+                        toggle.setEnabled(false);
+                    });
+                }
+            });
+        } catch (HostException error) {
+            speechConnecting = false;
+            speechReady = false;
+            status.setText("Local Model Host is missing or its signature is not trusted.");
+            Button host = button(ime, "Open Local Model Host");
+            ((LinearLayout) status.getParent()).addView(host);
+            host.setOnClickListener(v -> openHostApp(ime));
+        } catch (Throwable error) {
+            speechConnecting = false;
+            status.setText("Could not connect to Local Model Host.");
+        }
+    }
+
+    private static void startVoiceCapture(VoiceTarget target, PopupWindow panel, Button apply) {
+        if (!speechReady || speechClient == null) {
+            toast(target.ime, "Local speech service is not ready. Open Local Model Host.");
+            return;
+        }
+        if (!target.isCurrent()) {
+            panel.dismiss();
+            toast(target.ime, "The text field changed. Reopen voice typing.");
+            return;
+        }
+        voiceTranscript = "";
+        voiceActive = true;
+        apply.setEnabled(false);
+        if (voiceToggleButton != null) voiceToggleButton.setText("Stop");
+        if (voiceStatusView != null) voiceStatusView.setText("Listening… Speak now. Audio is sent only to Local Model Host.");
+        if (voiceTranscriptView != null) voiceTranscriptView.setText("");
+        VOICE_WORK.execute(() -> captureAndTranscribe(target, panel, apply));
+    }
+
+    private static void stopVoiceCapture() {
+        voiceActive = false;
+        MAIN.post(() -> {
+            if (voiceToggleButton != null) voiceToggleButton.setText("Start recording");
+            if (voiceStatusView != null && voicePanel != null && voicePanel.isShowing()) {
+                voiceStatusView.setText("Finishing the local recognition…");
+            }
+        });
+    }
+
+    private static void captureAndTranscribe(VoiceTarget target, PopupWindow panel, Button apply) {
+        AudioRecord recorder = null;
+        SpeechSession opened = null;
+        String failure = null;
+        try {
+            ModelHostClient host = speechClient;
+            if (host == null) throw new IllegalStateException("Local Model Host disconnected.");
+            opened = host.openSpeechSession("auto");
+            speechSession = opened;
+            int minimum = AudioRecord.getMinBufferSize(
+                SPEECH_SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            if (minimum <= 0) throw new IllegalStateException("This device cannot initialize 16 kHz microphone capture.");
+            int bufferBytes = Math.max(minimum * 2, SPEECH_SAMPLE_RATE * 2);
+            recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SPEECH_SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferBytes);
+            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
+                recorder.release();
+                recorder = null;
+                throw new IllegalStateException("Android could not initialize the microphone recorder.");
+            }
+            activeRecorder = recorder;
+            recorder.startRecording();
+            short[] buffer = new short[SPEECH_CHUNK_SAMPLES];
+            int sourceRate = recorder.getSampleRate() > 0 ? recorder.getSampleRate() : SPEECH_SAMPLE_RATE;
+            while (voiceActive) {
+                int count = recorder.read(buffer, 0, buffer.length, AudioRecord.READ_BLOCKING);
+                if (count == AudioRecord.ERROR_DEAD_OBJECT || count == AudioRecord.ERROR_INVALID_OPERATION
+                        || count == AudioRecord.ERROR_BAD_VALUE) {
+                    throw new IllegalStateException("Microphone capture stopped unexpectedly (" + count + ").");
+                }
+                if (count <= 0) continue;
+                float[] samples = toSpeechSamples(buffer, count, sourceRate);
+                if (samples.length > 0) awaitSpeechFeed(opened, samples, false);
+            }
+            awaitSpeechFeed(opened, new float[0], true);
+        } catch (SecurityException denied) {
+            failure = "Microphone permission was denied. Grant it in Android app settings.";
+        } catch (HostException hostError) {
+            failure = "Local speech model is unavailable: " + hostError.code
+                + ". Download a speech model such as Parakeet TDT v3 or Parakeet Ultra in Local Model Host.";
+        } catch (Throwable error) {
+            failure = error.getMessage() == null ? "Local voice recognition failed." : error.getMessage();
+        } finally {
+            if (recorder != null) {
+                try { if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop(); }
+                catch (Throwable ignored) {}
+                try { recorder.release(); } catch (Throwable ignored) {}
+            }
+            activeRecorder = null;
+            if (opened != null) {
+                try { opened.close(); } catch (Throwable ignored) {}
+            }
+            if (speechSession == opened) speechSession = null;
+            voiceActive = false;
+            final String message = failure;
+            MAIN.post(() -> {
+                if (voicePanel == panel && panel.isShowing()) {
+                    if (message != null) voiceStatusView.setText(message);
+                    else voiceStatusView.setText("Recognition finished. Review the transcript before inserting.");
+                    voiceToggleButton.setText("Start recording");
+                    apply.setEnabled(voiceTranscript != null && !voiceTranscript.trim().isEmpty());
+                    if (message != null && message.contains("Download a speech model")) {
+                        Button host = button(target.ime, "Open Local Model Host");
+                        ((LinearLayout) voiceStatusView.getParent()).addView(host);
+                        host.setOnClickListener(v -> openHostApp(target.ime));
+                    }
+                }
+            });
+        }
+    }
+
+    private static float[] toSpeechSamples(short[] input, int count, int sourceRate) {
+        if (sourceRate <= 0 || sourceRate == SPEECH_SAMPLE_RATE) {
+            float[] out = new float[count];
+            for (int i = 0; i < count; i++) out[i] = input[i] / 32768.0f;
+            return out;
+        }
+        int outputCount = Math.max(1, (int) ((long) count * SPEECH_SAMPLE_RATE / sourceRate));
+        float[] out = new float[outputCount];
+        for (int i = 0; i < outputCount; i++) {
+            double position = (double) i * sourceRate / SPEECH_SAMPLE_RATE;
+            int left = Math.min(count - 1, (int) position);
+            int right = Math.min(count - 1, left + 1);
+            float fraction = (float) (position - left);
+            float a = input[left] / 32768.0f;
+            float b = input[right] / 32768.0f;
+            out[i] = a + (b - a) * fraction;
+        }
+        return out;
+    }
+
+    private static void awaitSpeechFeed(SpeechSession speech, float[] samples, boolean endOfStream)
+            throws Exception {
+        CountDownLatch acknowledgement = new CountDownLatch(1);
+        AtomicReference<String> callbackFailure = new AtomicReference<>();
+        ResultListener listener = raw -> {
+            try {
+                JSONObject event = new JSONObject(raw);
+                String text = event.optString("text", event.optString("transcript", ""));
+                if (!text.trim().isEmpty()) {
+                    voiceTranscript = text;
+                    MAIN.post(() -> {
+                        TextView view = voiceTranscriptView;
+                        if (view != null && voicePanel != null && voicePanel.isShowing()) view.setText(text);
+                    });
+                }
+                if (event.optBoolean("terminal", false)
+                        && !"ok".equals(event.optString("status", "ok"))) {
+                    callbackFailure.set(event.optString("code", "SPEECH_INFERENCE_FAILED"));
+                }
+            } catch (Exception malformed) {
+                if (raw != null && !raw.trim().isEmpty() && !raw.trim().startsWith("{")) {
+                    voiceTranscript = raw.trim();
+                    MAIN.post(() -> {
+                        TextView view = voiceTranscriptView;
+                        if (view != null && voicePanel != null && voicePanel.isShowing()) view.setText(raw.trim());
+                    });
+                }
+            } finally {
+                acknowledgement.countDown();
+            }
+        };
+        RequestHandle request = speech.feed(samples, endOfStream, listener);
+        long timeout = endOfStream ? 25L : SPEECH_ACK_TIMEOUT_SECONDS;
+        if (!acknowledgement.await(timeout, TimeUnit.SECONDS)) {
+            if (request != null && !request.isComplete()) request.cancel();
+            throw new IllegalStateException("Local speech recognition did not acknowledge an audio chunk in time.");
+        }
+        String error = callbackFailure.get();
+        if (error != null) throw new IllegalStateException("Speech model error: " + error);
+    }
+
+    private static void closeSpeechSession() {
+        SpeechSession old = speechSession;
+        speechSession = null;
+        if (old != null) VOICE_WORK.execute(() -> {
+            try { old.close(); } catch (Throwable ignored) {}
+        });
+    }
+
+    private static void releaseSpeechHost() {
+        speechReady = false;
+        speechConnecting = false;
+        SpeechSession oldSession = speechSession;
+        speechSession = null;
+        ModelHostClient oldClient = speechClient;
+        speechClient = null;
+        VOICE_WORK.execute(() -> {
+            if (oldSession != null) {
+                try { oldSession.close(); } catch (Throwable ignored) {}
+            }
+            if (oldClient != null) {
+                try { oldClient.close(); } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void openAppSettings(Context context) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + context.getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } catch (Throwable error) {
+            toast(context, "Open Android Settings → Apps → Gboard Offline → Permissions → Microphone.");
+        }
+    }
+
+    private static void openHostApp(Context context) {
+        try {
+            Intent intent = context.getPackageManager().getLaunchIntentForPackage(HOST_PACKAGE);
+            if (intent == null) {
+                toast(context, "Install Local Model Host first.");
+                return;
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } catch (Throwable error) {
+            toast(context, "Open Local Model Host from the app list.");
+        }
     }
 
     private static void startTranslate(Snapshot snapshot, String language, PopupWindow panel) {
@@ -354,6 +758,11 @@ public final class GboardOfflineTranslateRuntime {
         }
         LinearLayout root = panelRoot(job.snapshot.ime);
         addLabel(job.snapshot.ime, root, message, 15, false);
+        if (message.contains("Local Model Host") || message.contains("model") || message.contains("signature")) {
+            Button openHost = button(job.snapshot.ime, "Open Local Model Host");
+            root.addView(openHost);
+            openHost.setOnClickListener(v -> openHostApp(job.snapshot.ime));
+        }
         Button close = button(job.snapshot.ime, "Close");
         root.addView(close);
         replacePanelContent(job.panel, root);
@@ -388,6 +797,67 @@ public final class GboardOfflineTranslateRuntime {
             activePanel = null;
             if (panel != null && panel.isShowing()) panel.dismiss();
         });
+    }
+
+    private static final class VoiceTarget {
+        final InputMethodService ime;
+        final InputConnection connection;
+        final EditorInfo editor;
+        final String documentText;
+        final String selectedText;
+        final int selectionStart;
+        final int selectionEnd;
+
+        VoiceTarget(InputMethodService ime, InputConnection connection, EditorInfo editor,
+                    String documentText, String selectedText, int selectionStart, int selectionEnd) {
+            this.ime = ime;
+            this.connection = connection;
+            this.editor = editor;
+            this.documentText = documentText;
+            this.selectedText = selectedText;
+            this.selectionStart = selectionStart;
+            this.selectionEnd = selectionEnd;
+        }
+
+        static VoiceTarget capture(InputMethodService ime) {
+            try {
+                InputConnection connection = ime.getCurrentInputConnection();
+                EditorInfo editor = ime.getCurrentInputEditorInfo();
+                if (connection == null || editor == null || Snapshot.isPasswordField(editor.inputType)) return null;
+                CharSequence selected = connection.getSelectedText(0);
+                ExtractedTextRequest request = new ExtractedTextRequest();
+                request.hintMaxChars = 8192;
+                request.hintMaxLines = 100;
+                ExtractedText extracted = connection.getExtractedText(request, 0);
+                String document = extracted == null || extracted.text == null ? null : extracted.text.toString();
+                int start = extracted == null ? -1 : extracted.selectionStart;
+                int end = extracted == null ? -1 : extracted.selectionEnd;
+                return new VoiceTarget(ime, connection, editor, document,
+                    selected == null ? "" : selected.toString(), start, end);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        boolean isCurrent() {
+            try {
+                if (activeService.get() != ime || ime.getCurrentInputConnection() != connection
+                        || ime.getCurrentInputEditorInfo() != editor) return false;
+                CharSequence selected = connection.getSelectedText(0);
+                String currentSelection = selected == null ? "" : selected.toString();
+                if (!selectedText.equals(currentSelection)) return false;
+                ExtractedTextRequest request = new ExtractedTextRequest();
+                request.hintMaxChars = 8192;
+                request.hintMaxLines = 100;
+                ExtractedText extracted = connection.getExtractedText(request, 0);
+                if (extracted == null) return documentText == null && selectionStart < 0 && selectionEnd < 0;
+                if (extracted.selectionStart != selectionStart || extracted.selectionEnd != selectionEnd) return false;
+                if (documentText == null || extracted.text == null) return true;
+                return documentText.contentEquals(extracted.text);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
     }
 
     private static PopupWindow showPanel(InputMethodService ime, LinearLayout content) {
@@ -479,7 +949,7 @@ public final class GboardOfflineTranslateRuntime {
             try {
                 InputConnection connection = ime.getCurrentInputConnection();
                 EditorInfo editor = ime.getCurrentInputEditorInfo();
-                if (connection == null || editor == null || isPassword(editor.inputType)) return null;
+                if (connection == null || editor == null || isPasswordField(editor.inputType)) return null;
                 CharSequence selected = connection.getSelectedText(0);
                 if (selected == null || selected.length() == 0 || selected.toString().trim().isEmpty()) return null;
                 ExtractedTextRequest request = new ExtractedTextRequest();
@@ -518,7 +988,7 @@ public final class GboardOfflineTranslateRuntime {
             }
         }
 
-        private static boolean isPassword(int inputType) {
+        static boolean isPasswordField(int inputType) {
             int type = inputType & InputType.TYPE_MASK_CLASS;
             int variation = inputType & InputType.TYPE_MASK_VARIATION;
             if (type == InputType.TYPE_CLASS_TEXT) {

@@ -32,6 +32,27 @@ jobs:
       - name: Make Gradle bootstrap executable
         run: chmod +x ./gradlew
 
+      - name: Fetch and verify offline Russian and Kazakh dictionaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p patches/src/main/resources/dictionaries
+          DICT_REV="055ac0eaa9864297e8da04c32759a68c3ea18bcf"
+          curl -fsSL "https://raw.githubusercontent.com/GPLaider/keliboard-dictionaries/$DICT_REV/dictionaries/main_ru__experimental.dict" -o /tmp/main_ru__experimental.dict
+          curl -fsSL "https://raw.githubusercontent.com/GPLaider/keliboard-dictionaries/$DICT_REV/dictionaries/main_kk__experimental.dict" -o /tmp/main_kk__experimental.dict
+          echo "806243bb3b799ef89c3aa1a147b5d12d2ec19271c6b3c0bbff7147af14c14c01  /tmp/main_ru__experimental.dict" | sha256sum -c -
+          echo "166f60a0d3e11055215a5d3ee42ac6ce806d3d1a3fbc3137351c178bb667e58b  /tmp/main_kk__experimental.dict" | sha256sum -c -
+          xz --threads=0 -9e -c /tmp/main_ru__experimental.dict > patches/src/main/resources/dictionaries/main_ru_d3.dict
+          xz --threads=0 -9e -c /tmp/main_kk__experimental.dict > patches/src/main/resources/dictionaries/main_kk_d3.dict
+          xz -t patches/src/main/resources/dictionaries/main_ru_d3.dict
+          xz -t patches/src/main/resources/dictionaries/main_kk_d3.dict
+          python3 - <<PY
+          import lzma
+          for path in ("patches/src/main/resources/dictionaries/main_ru_d3.dict", "patches/src/main/resources/dictionaries/main_kk_d3.dict"):
+              with lzma.open(path, "rb") as stream:
+                  assert stream.read(4) == bytes.fromhex("9bc13afe"), path
+          PY
+          echo "Verified AOSP BinaryDictionary v2 payloads; XZ files are ready for Gboard res/raw."
       - name: Verify readable Kotlin patch source
         run: |
           set -euo pipefail
@@ -66,7 +87,7 @@ jobs:
             case "$class" in
               app.johninnl.modelhost.api.*)
                 case "$class" in
-                  *TaskRequests*|*Speech*|*ModelHostClient*|*HostSession*|*HostStatus*|*HostCapabilities*|*ConnectionListener*|*ProviderDiscovery*|*TaskRequest*)
+                  *TaskRequests*|*Speech*|*ModelHostClient*|*HostSession*|*HostStatus*|*HostCapabilities*|*ConnectionListener*|*ProviderDiscovery*|*TaskRequest*|*ResultListener*|*RequestHandle*|*SessionOptions*)
                     printf '\n===== %s =====\n' "$class" >> modelhost-sdk-api.txt
                     javap -classpath modelhost-sdk.jar -public "$class" >> modelhost-sdk-api.txt 2>&1 || true
                     ;;
@@ -75,6 +96,9 @@ jobs:
             esac
           done < <(jar tf modelhost-sdk.jar | grep -E '[.]class$' | sort -u)
           test -s modelhost-sdk-api.txt
+          javap -classpath modelhost-sdk.jar -public app.johninnl.modelhost.api.ResultListener >> modelhost-sdk-api.txt
+          javap -classpath modelhost-sdk.jar -public app.johninnl.modelhost.api.RequestHandle >> modelhost-sdk-api.txt
+          javap -classpath modelhost-sdk.jar -c -p app.johninnl.modelhost.api.SpeechSession >> modelhost-sdk-api.txt
           cat modelhost-sdk-api.txt
 
       - name: Verify Morphe bundle format
@@ -122,12 +146,12 @@ jobs:
           with open("patches-bundle.json", "w", encoding="utf-8") as f:
               json.dump({
                   "created_at": os.environ["CREATED"],
-                  "description": "Gboard Offline for Gboard 18.8.3 arm64: separate clone, removed GIF/sticker UI, Local Model Host AI Translate over Binder, targeted telemetry suppression and no keyboard INTERNET permission.",
+                  "description": "Gboard Offline for Gboard 18.8.3 arm64: separate clone, removed GIF/sticker UI, Local Model Host local Translate and speech input, Russian/Kazakh offline dictionaries, targeted telemetry suppression and no keyboard INTERNET permission.",
                   "download_url": "https://raw.githubusercontent.com/plufuf/gboard-offline-morphe/main/Gboard-Offline.mpp",
                   "signature_download_url": "",
                   "version": os.environ["VERSION"]
               }, f, ensure_ascii=False, indent=2)
-              f.write("\\n")
+              f.write("\n")
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

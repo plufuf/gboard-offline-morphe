@@ -32,7 +32,7 @@ private val GBOARD_OFFLINE_SUITE_TARGET = Compatibility(
  */
 val enforceGboardOfflineSuite = resourcePatch(
     name = "Gboard Offline — complete offline suite (select this)",
-    description = "Clones Gboard, removes GIF/sticker UI, adds Local Model Host AI Translate, suppresses identified telemetry, and removes the keyboard's Internet permission.",
+    description = "Clones Gboard, removes GIF/sticker UI, adds local translation and voice typing through Local Model Host, installs Russian/Kazakh offline dictionaries, suppresses identified telemetry, and removes Internet permission.",
     default = true
 ) {
     compatibleWith(GBOARD_OFFLINE_SUITE_TARGET)
