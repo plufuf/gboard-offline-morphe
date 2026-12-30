@@ -46,7 +46,7 @@ public final class GboardOfflineSpeechHost {
         double sum = 0d;
         for (float sample : samples) sum += sample * sample;
         double rms = Math.sqrt(sum / samples.length);
-        return (float) Math.max(0d, Math.min(1d, rms * 80d));
+        return (float) Math.max(0d, Math.min(1d, rms * 160d));
     }
 
     public static CaptureSession open(Context context) throws Exception {
