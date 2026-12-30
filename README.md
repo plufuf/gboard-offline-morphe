@@ -38,6 +38,10 @@ It also registers native Gboard d3 dictionary packs in the three parallel Deligh
 
 The files are downloaded from Google's Gboard dictionary-pack CDN and checked against the compressed/decompressed MD5 values in the target Gboard 18.8.3 metadata. They are not AOSP BinaryDictionary v2 files. The clone's actual suggestion loading and next-word prediction still require device verification; dictionaries being present in the package does not prove runtime compatibility.
 
+## Gboard Access Point registration
+
+The local AI Translate token is appended to the live `String[]` in Gboard 18.8.3's `Lmxq` constructor immediately before the native `Lxaf.o(Object[])` allow-list conversion. This intentionally avoids relying on Apktool's generated name for resource `0x7f0300d9`.
+
 ## Local Model Host translation and speech
 
 The extension contains a Binder client for Local Model Host (`app.johninnl.modelhost`). AI Translate sends selected text through `TaskRequests.translate(text, language)`, displays a preview, and only inserts the result after **Apply**. There is no online translation fallback. A text model must be installed, enabled, and ready in Local Model Host.
