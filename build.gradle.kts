@@ -16,6 +16,12 @@ dependencies {
     compileOnly("io.github.morpheapp:morphe-patcher:2.9.1-dev.13")
 }
 
+java {
+    // The bundle bytecode targets JVM 11, even when the CI runner uses a newer JDK.
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
