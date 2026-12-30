@@ -227,8 +227,9 @@ internal val gboardOfflineSuggestionDefaults = bytecodePatch(
         val onCreate = owner.methods.singleOrNull {
             it.name == "onCreate" && it.returnType == "V" && it.parameterTypes.isEmpty()
         } ?: error("Gboard 18.8.3 InputMethodService startup Lpki;->onCreate()V was not found")
-        check(onCreate.implementation?.registerCount == 11) {
-            "Unexpected Gboard 18.8.3 Lpki;->onCreate()V register frame (expected 11 locals)"
+        // Smali declares .locals 11; dexlib counts the implicit receiver as register 12.
+        check(onCreate.implementation?.registerCount == 12) {
+            "Unexpected Gboard 18.8.3 Lpki;->onCreate()V register frame (expected 11 locals + this)"
         }
         owner.addGboardOfflineHelper(
             name = "morpheOfflineSeedSuggestionDefaults",
