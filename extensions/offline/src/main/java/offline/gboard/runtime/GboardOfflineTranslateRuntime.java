@@ -14,7 +14,6 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Icon;
 import android.inputmethodservice.InputMethodService;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
@@ -52,12 +51,9 @@ import org.json.JSONObject;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Local-only Translate Access Point for the cloned Gboard 18.8.3.
@@ -94,6 +90,7 @@ public final class GboardOfflineTranslateRuntime {
     private static volatile TextView voiceTranscriptView;
     private static volatile Button voiceToggleButton;
     private static volatile String voiceTranscript = "";
+    private static volatile String speechFailure;
 
     private static final int SPEECH_SAMPLE_RATE = 16000;
     private static final int SPEECH_CHUNK_SAMPLES = 8000;
@@ -394,6 +391,7 @@ public final class GboardOfflineTranslateRuntime {
             return;
         }
         voiceTranscript = "";
+        speechFailure = null;
         voiceActive = true;
         apply.setEnabled(false);
         if (voiceToggleButton != null) voiceToggleButton.setText("Stop");
@@ -503,45 +501,81 @@ public final class GboardOfflineTranslateRuntime {
         return out;
     }
 
+    private static void handleSpeechResult(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return;
+        try {
+            JSONObject event = new JSONObject(raw);
+            String text = event.optString("text", event.optString("transcript", ""));
+            if (!text.trim().isEmpty()) {
+                voiceTranscript = text;
+                MAIN.post(() -> {
+                    TextView view = voiceTranscriptView;
+                    if (view != null && voicePanel != null && voicePanel.isShowing()) view.setText(text);
+                });
+            }
+            if (event.optBoolean("terminal", false)
+                    && !"ok".equals(event.optString("status", "ok"))) {
+                speechFailure = event.optString("code", "SPEECH_INFERENCE_FAILED");
+            }
+        } catch (Exception malformed) {
+            // Some compatible speech providers emit a plain transcript string instead of JSON.
+            String text = raw.trim();
+            if (!text.isEmpty() && !text.startsWith("{")) {
+                voiceTranscript = text;
+                MAIN.post(() -> {
+                    TextView view = voiceTranscriptView;
+                    if (view != null && voicePanel != null && voicePanel.isShowing()) view.setText(text);
+                });
+            }
+        }
+    }
+
     private static void awaitSpeechFeed(SpeechSession speech, float[] samples, boolean endOfStream)
             throws Exception {
-        CountDownLatch acknowledgement = new CountDownLatch(1);
-        AtomicReference<String> callbackFailure = new AtomicReference<>();
-        ResultListener listener = raw -> {
-            try {
-                JSONObject event = new JSONObject(raw);
-                String text = event.optString("text", event.optString("transcript", ""));
-                if (!text.trim().isEmpty()) {
-                    voiceTranscript = text;
-                    MAIN.post(() -> {
-                        TextView view = voiceTranscriptView;
-                        if (view != null && voicePanel != null && voicePanel.isShowing()) view.setText(text);
-                    });
-                }
-                if (event.optBoolean("terminal", false)
-                        && !"ok".equals(event.optString("status", "ok"))) {
-                    callbackFailure.set(event.optString("code", "SPEECH_INFERENCE_FAILED"));
-                }
-            } catch (Exception malformed) {
-                if (raw != null && !raw.trim().isEmpty() && !raw.trim().startsWith("{")) {
-                    voiceTranscript = raw.trim();
-                    MAIN.post(() -> {
-                        TextView view = voiceTranscriptView;
-                        if (view != null && voicePanel != null && voicePanel.isShowing()) view.setText(raw.trim());
-                    });
-                }
-            } finally {
-                acknowledgement.countDown();
-            }
-        };
-        RequestHandle request = speech.feed(samples, endOfStream, listener);
-        long timeout = endOfStream ? 25L : SPEECH_ACK_TIMEOUT_SECONDS;
-        if (!acknowledgement.await(timeout, TimeUnit.SECONDS)) {
-            if (request != null && !request.isComplete()) request.cancel();
-            throw new IllegalStateException("Local speech recognition did not acknowledge an audio chunk in time.");
+        if (speechFailure != null) {
+            throw new IllegalStateException("Speech model error: " + speechFailure);
         }
-        String error = callbackFailure.get();
-        if (error != null) throw new IllegalStateException("Speech model error: " + error);
+
+        RequestHandle request = speech.feed(samples, endOfStream,
+            GboardOfflineTranslateRuntime::handleSpeechResult);
+        if (request == null) throw new IllegalStateException("Local speech service returned no request handle.");
+
+        // feed() queues work on the SDK worker. A serverRequestId is the actual Binder
+        // acknowledgement for this chunk; ResultListener callbacks may arrive later with
+        // interim/final text, so they must not be used as the upload acknowledgement.
+        long ackDeadline = System.currentTimeMillis() + SPEECH_ACK_TIMEOUT_SECONDS * 1000L;
+        while (request.serverRequestId() == 0L && !request.isComplete()
+                && !request.isCancelled() && System.currentTimeMillis() < ackDeadline) {
+            Thread.sleep(10L);
+        }
+        if (request.isCancelled()) {
+            throw new IllegalStateException("Local speech chunk was cancelled before acknowledgement.");
+        }
+        if (request.serverRequestId() == 0L && !request.isComplete()) {
+            request.cancel();
+            throw new IllegalStateException("Local Model Host did not acknowledge an audio chunk in time.");
+        }
+
+        if (endOfStream) {
+            // The final empty chunk closes the utterance. Wait for its terminal transcript,
+            // not merely for the Binder to accept the end-of-stream marker.
+            long resultDeadline = System.currentTimeMillis() + 60000L;
+            while (!request.isComplete() && !request.isCancelled()
+                    && System.currentTimeMillis() < resultDeadline) {
+                Thread.sleep(20L);
+            }
+            if (request.isCancelled()) {
+                throw new IllegalStateException("Local speech recognition was cancelled.");
+            }
+            if (!request.isComplete()) {
+                request.cancel();
+                throw new IllegalStateException("Local speech recognition did not finish in time.");
+            }
+        }
+
+        if (speechFailure != null) {
+            throw new IllegalStateException("Speech model error: " + speechFailure);
+        }
     }
 
     private static void closeSpeechSession() {

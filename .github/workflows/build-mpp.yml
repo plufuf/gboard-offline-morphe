@@ -98,6 +98,7 @@ jobs:
           test -s modelhost-sdk-api.txt
           javap -classpath modelhost-sdk.jar -public app.johninnl.modelhost.api.ResultListener >> modelhost-sdk-api.txt
           javap -classpath modelhost-sdk.jar -public app.johninnl.modelhost.api.RequestHandle >> modelhost-sdk-api.txt
+          javap -classpath modelhost-sdk.jar -c -p app.johninnl.modelhost.api.RequestHandle >> modelhost-sdk-api.txt
           javap -classpath modelhost-sdk.jar -c -p app.johninnl.modelhost.api.SpeechSession >> modelhost-sdk-api.txt
           cat modelhost-sdk-api.txt
 
@@ -115,6 +116,23 @@ jobs:
           grep -F "Name: Gboard Offline" bundle-manifest.txt
           grep -F "Patcher-Version: 2.9.2" bundle-manifest.txt
 
+      - name: Verify packaged Russian and Kazakh dictionaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="$(find patches/build/libs -maxdepth 1 -type f -name 'patches-*.mpp' ! -name '*-sources.mpp' ! -name '*-javadoc.mpp' -print -quit)"
+          unzip -p "$BUNDLE" dictionaries/main_ru_d3.dict > main_ru_d3.dict.xz
+          unzip -p "$BUNDLE" dictionaries/main_kk_d3.dict > main_kk_d3.dict.xz
+          xz -t main_ru_d3.dict.xz
+          xz -t main_kk_d3.dict.xz
+          python3 - <<'PY'
+          import lzma
+          for path in ("main_ru_d3.dict.xz", "main_kk_d3.dict.xz"):
+              with lzma.open(path, "rb") as stream:
+                  assert stream.read(4) == bytes.fromhex("9bc13afe"), path
+          PY
+
+
       - name: Verify Local Model Host runtime has collision-safe class names
         shell: bash
         run: |
@@ -125,6 +143,9 @@ jobs:
           test -s runtime.dex
           grep -aF "Loffline/gboard/runtime/GboardOfflineTranslateRuntime;" runtime.dex
           grep -aF "Lapp/johninnl/modelhost/api/ModelHostClient;" runtime.dex
+          grep -aF "Lapp/johninnl/modelhost/api/SpeechSession;" runtime.dex
+          grep -aF "openSpeechSession" runtime.dex
+          grep -aF "Voice typing" runtime.dex
           grep -aF "AI Translate" runtime.dex
           grep -aF "translate" runtime.dex
           if strings -n 2 runtime.dex | grep -E '^L[^/;]+;$'; then

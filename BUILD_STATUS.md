@@ -18,7 +18,8 @@
 - [ ] Runtime-test installation beside stock Gboard, keyboard startup, typing, autocorrection, swipe, dictionaries, Emoji and absence of GIF/sticker entry points.
 - [ ] Provision and verify the actual local dictionary / prediction model files in the new package; preference defaults do not copy model assets or learned words.
 - [ ] Check that the keyboard cannot perform network requests on-device.
-- [x] Add the Local Model Host Binder client, AI Translate Access Point, language choice, preview, editor-staleness checks and Apply/Cancel UI to the Morphe extension.
+- [x] Add the Local Model Host Binder client, canonical translation request factory, AI Translate tool, language choice, preview, editor-staleness checks and Apply/Cancel UI.
+- [x] Add push-to-talk voice input using Android AudioRecord and Local Model Host SpeechSession; add RECORD_AUDIO to the clone manifest.
 - [ ] Test translation against an installed, enabled Local Model Host with a Ready text model on-device.
 
 ## Important
@@ -35,5 +36,8 @@ Targeted telemetry hooks are not a global audit of every possible diagnostic pat
 - [x] The complete 0.1.35 patch applies and the cloned keyboard starts on the user's Xiaomi device.
 - [x] Translation now uses the Local Model Host SDK's `TaskRequests.translate(text, language)` factory rather than manually constructing a generic text request.
 - [ ] Confirm a Ready text model in Local Model Host and test translation on-device.
-- [ ] Add push-to-talk offline voice input through the Host speech API after verifying the exact methods in the pinned 0.1.155 SDK artifact.
-- [ ] Restore actual offline word suggestions by installing compatible open dictionary/model assets for the enabled locales. Setting preference flags alone is not sufficient.
+- [ ] Test Russian/Kazakh dictionary loading and predictive suggestions on the user's device.
+- [ ] Test local speech with an installed speech model in Local Model Host and microphone permission granted.
+
+
+- [x] Speech chunk flow waits for the SDK request's Binder acknowledgement (RequestHandle.serverRequestId) rather than waiting for an interim transcript callback.

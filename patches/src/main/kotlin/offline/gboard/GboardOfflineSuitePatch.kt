@@ -75,6 +75,22 @@ val enforceGboardOfflineSuite = resourcePatch(
                 hostQueriesAdded = true
             }
 
+            val hasRecordAudio = (0 until root.childNodes.length)
+                .mapNotNull { root.childNodes.item(it) as? Element }
+                .any {
+                    (it.tagName == "uses-permission" || it.tagName == "uses-permission-sdk-23") &&
+                        it.getAttribute("android:name") == "android.permission.RECORD_AUDIO"
+                }
+            if (!hasRecordAudio) {
+                val permission = doc.createElement("uses-permission")
+                permission.setAttribute("android:name", "android.permission.RECORD_AUDIO")
+                val application = (0 until root.childNodes.length)
+                    .mapNotNull { root.childNodes.item(it) as? Element }
+                    .firstOrNull { it.tagName == "application" }
+                if (application != null) root.insertBefore(permission, application)
+                else root.appendChild(permission)
+            }
+
             val tags = listOf("uses-permission", "uses-permission-sdk-23")
             for (tag in tags) {
                 val nodes = doc.getElementsByTagName(tag)
