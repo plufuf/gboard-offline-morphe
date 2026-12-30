@@ -54,6 +54,7 @@ jobs:
           python3 tools/patch_leantype_voice_plugin.py "$VOICE_REPO"
           grep -F 'debugBuild && packages.any { it.startsWith("com.google.android.inputmethod.latin.") }' tools/patch_leantype_voice_plugin.py
           grep -F 'gboardClonePackageIsTrustedOnlyByDebugPlugin' tools/patch_leantype_voice_plugin.py
+          grep -F 'android.view.InputMethod' tools/patch_leantype_voice_plugin.py
           chmod +x "$VOICE_REPO/gradlew"
           (cd "$VOICE_REPO" && ./gradlew :app:assembleDebug --no-daemon)
           mapfile -t voice_apks < <(find "$VOICE_REPO/app/build/outputs/apk" -type f -name '*.apk' -print | sort)

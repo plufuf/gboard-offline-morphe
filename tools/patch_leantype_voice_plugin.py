@@ -149,6 +149,24 @@ class ModelImportActivity : Activity() {
 
 manifest = root / "app/src/main/AndroidManifest.xml"
 xml = manifest.read_text(encoding="utf-8")
+
+# CallerCheck uses PackageManager.getPackagesForUid(Binder.getCallingUid()).
+# On Android 11+, visibility is filtered unless the companion declares the IME
+# service action. Every Gboard clone exposes this exact action, regardless of suffix.
+ime_query = """        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
+"""
+if "android.view.InputMethod" not in xml:
+    if "</queries>" in xml:
+        xml = xml.replace("</queries>", ime_query + "    </queries>", 1)
+    else:
+        application_tag = "    <application"
+        if application_tag not in xml:
+            raise SystemExit("Voice plugin manifest does not contain <application>")
+        query_block = "    <queries>\\n" + ime_query + "    </queries>\\n"
+        xml = xml.replace(application_tag, query_block + application_tag, 1)
+
 activity_tag = """        <activity
             android:name=".ModelImportActivity"
             android:exported="true"
