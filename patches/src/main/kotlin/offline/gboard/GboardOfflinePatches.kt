@@ -349,21 +349,29 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
         check(arraysFile.isFile) { "Gboard language dictionary catalog res/values/arrays.xml was not found." }
         document(arraysFile.absolutePath).use { doc ->
             doc.documentElement ?: error("Gboard arrays.xml has no root element.")
-            fun appendItems(tag: String, name: String, additions: List<String>) {
+
+            // Resource IDs and APKTOOL_DUMMYVAL names are decoder-generated and can change
+            // between Morphe/Apktool builds. Identify the three parallel Gboard catalogs
+            // by their stock en-US entries instead of hard-coding generated resource names.
+            fun itemValues(array: Element): List<String> =
+                (0 until array.childNodes.length)
+                    .mapNotNull { array.childNodes.item(it) as? Element }
+                    .filter { it.tagName == "item" }
+                    .map { it.textContent.trim() }
+
+            fun findCatalog(tag: String, marker: String): List<Element> {
                 val nodes = doc.getElementsByTagName(tag)
                 val matches = (0 until nodes.length).mapNotNull { nodes.item(it) as? Element }
-                    .filter { it.getAttribute("name") == name }
+                    .filter { marker in itemValues(it) }
                 check(matches.isNotEmpty()) {
-                    "Gboard language catalog array <$tag name='$name'> was not found."
+                    "Gboard $tag dictionary catalog containing '$marker' was not found in res/values/arrays.xml."
                 }
-                // Apktool/Morphe may retain multiple qualified copies of one resource array.
-                // Update every decoded copy rather than assuming the resource appears once.
-                matches.forEach { array ->
-                    val existing = (0 until array.childNodes.length)
-                        .mapNotNull { array.childNodes.item(it) as? Element }
-                        .filter { it.tagName == "item" }
-                        .map { it.textContent.trim() }
-                        .toSet()
+                return matches
+            }
+
+            fun appendItems(arrays: List<Element>, additions: List<String>) {
+                arrays.forEach { array ->
+                    val existing = itemValues(array).toSet()
                     additions.filterNot { it in existing }.forEach { value ->
                         val item = doc.createElement("item")
                         item.textContent = value
@@ -371,23 +379,21 @@ private val gboardOfflineLanguageDictionaries = resourcePatch(
                     }
                 }
             }
-            appendItems("string-array", "APKTOOL_DUMMYVAL_0x7f03000c", listOf("ru-ru", "kk-kz"))
-            appendItems("array", "APKTOOL_DUMMYVAL_0x7f03000d", listOf("@raw/main_ru_d3", "@raw/main_kk_d3"))
-            appendItems("integer-array", "APKTOOL_DUMMYVAL_0x7f03000e", listOf("2026123001", "2026123002"))
-            fun itemCount(tag: String, name: String): Int {
-                val nodes = doc.getElementsByTagName(tag)
-                val array = (0 until nodes.length).mapNotNull { nodes.item(it) as? Element }
-                    .single { it.getAttribute("name") == name }
-                return (0 until array.childNodes.length).count {
-                    (array.childNodes.item(it) as? Element)?.tagName == "item"
-                }
+
+            val localeArrays = findCatalog("string-array", "en-us")
+            val dictionaryArrays = findCatalog("array", "@raw/main_en_us_d3")
+            val versionArrays = findCatalog("integer-array", "2026080409")
+
+            appendItems(localeArrays, listOf("ru-ru", "kk-kz"))
+            appendItems(dictionaryArrays, listOf("@raw/main_ru_d3", "@raw/main_kk_d3"))
+            appendItems(versionArrays, listOf("2026123001", "2026123002"))
+
+            // Each catalog is a parallel list. Validate every decoded/qualified copy.
+            val counts = listOf(localeArrays, dictionaryArrays, versionArrays)
+                .map { arrays -> arrays.map { itemValues(it).size }.toSet() }
+            check(counts.all { it.size == 1 } && counts.map { it.single() }.distinct().size == 1) {
+                "Gboard locale, raw-dictionary and version arrays are not aligned: $counts"
             }
-            val counts = listOf(
-                itemCount("string-array", "APKTOOL_DUMMYVAL_0x7f03000c"),
-                itemCount("array", "APKTOOL_DUMMYVAL_0x7f03000d"),
-                itemCount("integer-array", "APKTOOL_DUMMYVAL_0x7f03000e")
-            )
-            check(counts.distinct().size == 1) { "Gboard locale, raw-dictionary and version arrays are not aligned: $counts" }
         }
         println("[Gboard Offline] Added compressed offline dictionaries: Russian=\${ruBytes.size} bytes, Kazakh=\${kkBytes.size} bytes; locale registry updated.")
     }
