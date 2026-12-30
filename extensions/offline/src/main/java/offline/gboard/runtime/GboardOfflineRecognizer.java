@@ -15,10 +15,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Gboard's speech recognizer backed by Parakeet.
+ * Gboard's native voice recognizer backed by Local Model Host.
  *
  * <p>The patch makes this class implement Gboard's recognizer interface and returns it from
- * Gboard's recognizer factory whenever Parakeet is switched on and installed, so the mic
+ * Gboard's recognizer factory for every voice request, so the mic
  * key, its listening animation, text insertion and spacing all stay Gboard's own. Each
  * instance serves one voice session. Utterances are cut at pauses; every utterance is shown
  * live while it is spoken and committed when it ends, in whichever language it was spoken.
@@ -62,8 +62,7 @@ public final class GboardOfflineRecognizer {
 
     /** Always return a local recognizer; Local Model Host failures are reported via native callbacks. */
     public static GboardOfflineRecognizer create(Context context) {
-        if (context == null) return null;
-        Context app = context.getApplicationContext();
+        Context app = context == null ? null : context.getApplicationContext();
         return new GboardOfflineRecognizer(app != null ? app : context);
     }
 
@@ -99,7 +98,7 @@ public final class GboardOfflineRecognizer {
         stopRecognition();
     }
 
-    /** Gboard can resend a failed batch request; Parakeet has nothing to resend. */
+    /** Gboard can resend a failed batch request; the local recognizer has no Google batch request to resend. */
     public void retry(Object callback) {
         cbStopRecognition(callback);
     }
@@ -269,7 +268,7 @@ public final class GboardOfflineRecognizer {
     }
 
     private void decodeFailed(Object cb, Throwable t) {
-        Log.w(TAG, "Parakeet decoding failed", t);
+        Log.w(TAG, "Local speech decoding failed", t);
         listening = false;
         fail(cb, ERROR_OTHER);
     }
