@@ -7,6 +7,9 @@ import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.util.Log;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -165,6 +168,7 @@ public final class GboardOfflineRecognizer {
         } catch (Throwable error) {
             if (!cancelled) {
                 Log.e(TAG, "Whisper voice capture failed", error);
+                showErrorMessage(error.getMessage());
                 cleanup(record, session);
                 fail(cb, error instanceof SecurityException ? ERROR_OTHER : ERROR_AUDIO);
             }
@@ -191,6 +195,7 @@ public final class GboardOfflineRecognizer {
         } catch (Throwable error) {
             if (!cancelled) {
                 Log.e(TAG, "Upstream Whisper transcription failed", error);
+                showErrorMessage(error.getMessage());
                 fail(cb, ERROR_OTHER);
             }
         } finally {
@@ -212,6 +217,13 @@ public final class GboardOfflineRecognizer {
             if (record.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) record.stop();
         } catch (RuntimeException ignored) {}
         try { record.release(); } catch (RuntimeException ignored) {}
+    }
+
+    private void showErrorMessage(String message) {
+        if (context == null || message == null || message.trim().isEmpty()) return;
+        new Handler(Looper.getMainLooper()).post(() ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        );
     }
 
     private void finishError(Object cb, int kind) {
