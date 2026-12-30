@@ -591,30 +591,33 @@ private fun BytecodePatchContext.patchExpressionKeyboardTypes() {
         "Unexpected Gboard 18.8.3 expression corpus register layout: ${implementation.registerCount}"
     }
     val instructions = implementation.instructions
-    val getterIndex = instructions.indices.singleOrNull { index ->
+    // Anchor on the exact consumer from the audited 18.8.3 smali body instead of
+    // searching for the generic Lomh.g()Object preference getter. That interface getter
+    // is shared by unrelated preferences and may not be unique in other APK builds.
+    val parseIndex = instructions.indices.singleOrNull { index ->
         val reference = (instructions[index] as? ReferenceInstruction)?.reference as? MethodReference
-        instructions[index].opcode.name == "INVOKE_INTERFACE" &&
+        instructions[index].opcode.name == "INVOKE_VIRTUAL" &&
             reference != null &&
-            reference.definingClass == "Lomh;" &&
-            reference.name == "g" &&
-            reference.parameterTypes.isEmpty() &&
-            reference.returnType == "Ljava/lang/Object;"
-    } ?: error("Expression corpus enabled-types getter Lomh;->g()Object was not found uniquely")
+            reference.definingClass == "Lwsg;" &&
+            reference.name == "j" &&
+            reference.parameterTypes.map { it.toString() } == listOf("Ljava/lang/CharSequence;") &&
+            reference.returnType == "Ljava/lang/Iterable;"
+    } ?: error("Expression corpus enabled-types parser Lwsg;->j(CharSequence)Iterable was not found uniquely")
 
-    check(getterIndex + 2 < instructions.size) {
-        "Expression corpus enabled-types getter is truncated"
+    check(parseIndex >= 2) {
+        "Expression corpus enabled-types parser has no preceding cast result"
     }
-    check(instructions[getterIndex + 1].opcode.name == "MOVE_RESULT_OBJECT") {
-        "Expression corpus enabled-types getter is not followed by move-result-object"
+    check(instructions[parseIndex - 1].opcode.name == "CHECK_CAST") {
+        "Expression corpus enabled-types parser input is not immediately cast to CharSequence"
     }
-    check(instructions[getterIndex + 2].opcode.name == "CHECK_CAST") {
-        "Expression corpus enabled-types result is not cast to CharSequence"
+    check(instructions[parseIndex - 2].opcode.name == "MOVE_RESULT_OBJECT") {
+        "Expression corpus enabled-types parser input is not preceded by move-result-object"
     }
-    val resultRegister = (instructions[getterIndex + 1] as? OneRegisterInstruction)?.registerA
+    val resultRegister = (instructions[parseIndex - 2] as? OneRegisterInstruction)?.registerA
         ?: error("Expression corpus enabled-types result register is unavailable")
-    val castRegister = (instructions[getterIndex + 2] as? OneRegisterInstruction)?.registerA
+    val castRegister = (instructions[parseIndex - 1] as? OneRegisterInstruction)?.registerA
         ?: error("Expression corpus enabled-types cast register is unavailable")
-    val castType = ((instructions[getterIndex + 2] as? ReferenceInstruction)?.reference as? TypeReference)?.type
+    val castType = ((instructions[parseIndex - 1] as? ReferenceInstruction)?.reference as? TypeReference)?.type
     check(resultRegister == castRegister && castType == "Ljava/lang/CharSequence;") {
         "Expression corpus enabled-types result does not match the expected CharSequence register"
     }
@@ -667,7 +670,7 @@ private fun BytecodePatchContext.patchExpressionKeyboardTypes() {
     )
 
     method.addInstructions(
-        getterIndex + 3,
+        parseIndex,
         """
             invoke-static {v$resultRegister}, Lgzo;->morpheOfflineFilterExpressionTypes(Ljava/lang/CharSequence;)Ljava/lang/CharSequence;
             move-result-object v$resultRegister
