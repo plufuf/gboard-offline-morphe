@@ -352,7 +352,8 @@ public final class GboardOfflineTranslateRuntime {
                 toast(ime, "The text field changed. Nothing was inserted.");
                 return;
             }
-            boolean inserted = target.connection.commitText(text, 1);
+            InputConnection currentConnection = ime.getCurrentInputConnection();
+            boolean inserted = currentConnection != null && currentConnection.commitText(text, 1);
             panel.dismiss();
             toast(ime, inserted ? "Voice text inserted." : "Could not insert voice text.");
         });
@@ -968,15 +969,16 @@ public final class GboardOfflineTranslateRuntime {
 
         boolean isCurrent() {
             try {
-                if (activeService.get() != ime || ime.getCurrentInputConnection() == null
+                InputConnection current = ime.getCurrentInputConnection();
+                if (activeService.get() != ime || current == null
                         || !editorIdentity.matches(ime.getCurrentInputEditorInfo())) return false;
-                CharSequence selected = connection.getSelectedText(0);
+                CharSequence selected = current.getSelectedText(0);
                 String currentSelection = selected == null ? "" : selected.toString();
                 if (!selectedText.equals(currentSelection)) return false;
                 ExtractedTextRequest request = new ExtractedTextRequest();
                 request.hintMaxChars = 8192;
                 request.hintMaxLines = 100;
-                ExtractedText extracted = connection.getExtractedText(request, 0);
+                ExtractedText extracted = current.getExtractedText(request, 0);
                 if (extracted == null) return documentText == null && selectionStart < 0 && selectionEnd < 0;
                 if (extracted.selectionStart != selectionStart || extracted.selectionEnd != selectionEnd) return false;
                 if (documentText == null || extracted.text == null) return true;
@@ -1108,13 +1110,14 @@ public final class GboardOfflineTranslateRuntime {
 
         boolean isCurrent() {
             try {
-                if (activeService.get() != ime || ime.getCurrentInputConnection() == null
+                InputConnection current = ime.getCurrentInputConnection();
+                if (activeService.get() != ime || current == null
                         || !editorIdentity.matches(ime.getCurrentInputEditorInfo())) return false;
-                CharSequence selected = connection.getSelectedText(0);
+                CharSequence selected = current.getSelectedText(0);
                 String currentSelection = selected == null ? "" : selected.toString();
                 if (!selectedText.equals(currentSelection)) return false;
-                CharSequence before = connection.getTextBeforeCursor(MAX_CONTEXT_CHARS, 0);
-                CharSequence after = connection.getTextAfterCursor(MAX_CONTEXT_CHARS, 0);
+                CharSequence before = current.getTextBeforeCursor(MAX_CONTEXT_CHARS, 0);
+                CharSequence after = current.getTextAfterCursor(MAX_CONTEXT_CHARS, 0);
                 if (before == null || after == null
                         || before.length() >= MAX_CONTEXT_CHARS
                         || after.length() >= MAX_CONTEXT_CHARS) return false;
@@ -1125,18 +1128,19 @@ public final class GboardOfflineTranslateRuntime {
         }
 
         boolean replaceWith(String replacement) {
-            if (replacement == null || !isCurrent()) return false;
-            boolean started = connection.beginBatchEdit();
+            InputConnection current = ime.getCurrentInputConnection();
+            if (replacement == null || current == null || !isCurrent()) return false;
+            boolean started = current.beginBatchEdit();
             try {
                 if (!selectionMode) {
                     // No selection means translate the whole current draft, not an empty selection.
-                    if (!connection.setSelection(0, documentText.length())) return false;
+                    if (!current.setSelection(0, documentText.length())) return false;
                 }
-                return connection.commitText(replacement, 1);
+                return current.commitText(replacement, 1);
             } catch (Throwable failure) {
                 return false;
             } finally {
-                if (started) connection.endBatchEdit();
+                if (started) current.endBatchEdit();
             }
         }
 
