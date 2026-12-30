@@ -234,7 +234,7 @@ private val gboardOfflineSuggestionDefaults = bytecodePatch(
             name = "morpheOfflineSeedSuggestionDefaults",
             parameterTypes = listOf("Landroid/content/Context;"),
             returnType = "V",
-            registerCount = 9,
+            registerCount = 10,
             body = """
                 invoke-virtual {p0}, Landroid/content/Context;->createDeviceProtectedStorageContext()Landroid/content/Context;
                 move-result-object v0
@@ -255,39 +255,41 @@ private val gboardOfflineSuggestionDefaults = bytecodePatch(
                 invoke-virtual {v0, v1, v3}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
                 move-result-object v2
 
-                const-string v3, "morphe_offline_suggestions_seeded_v1"
-                invoke-interface {v2, v3}, Landroid/content/SharedPreferences;->contains(Ljava/lang/String;)Z
-                move-result v4
-                if-nez v4, :gboard_offline_suggestions_done
-
-                invoke-interface {v2}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences${'$'}Editor;
+                invoke-interface {v2}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences\$Editor;
                 move-result-object v5
+                const/4 v4, 0x1
 
                 const v6, 0x7f140a87
                 invoke-virtual {p0, v6}, Landroid/content/Context;->getString(I)Ljava/lang/String;
                 move-result-object v6
-                const/4 v4, 0x1
-                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences${'$'}Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences${'$'}Editor;
+                invoke-interface {v2, v6}, Landroid/content/SharedPreferences;->contains(Ljava/lang/String;)Z
+                move-result v7
+                if-nez v7, :gboard_offline_suggestion_key_2
+                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences\$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences\$Editor;
                 move-result-object v5
 
+                :gboard_offline_suggestion_key_2
                 const v6, 0x7f140a88
                 invoke-virtual {p0, v6}, Landroid/content/Context;->getString(I)Ljava/lang/String;
                 move-result-object v6
-                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences${'$'}Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences${'$'}Editor;
+                invoke-interface {v2, v6}, Landroid/content/SharedPreferences;->contains(Ljava/lang/String;)Z
+                move-result v7
+                if-nez v7, :gboard_offline_suggestion_key_3
+                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences\$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences\$Editor;
                 move-result-object v5
 
+                :gboard_offline_suggestion_key_3
                 const v6, 0x7f140a38
                 invoke-virtual {p0, v6}, Landroid/content/Context;->getString(I)Ljava/lang/String;
                 move-result-object v6
-                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences${'$'}Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences${'$'}Editor;
+                invoke-interface {v2, v6}, Landroid/content/SharedPreferences;->contains(Ljava/lang/String;)Z
+                move-result v7
+                if-nez v7, :gboard_offline_suggestions_apply
+                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences\$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences\$Editor;
                 move-result-object v5
 
-                const-string v6, "morphe_offline_suggestions_seeded_v1"
-                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences${'$'}Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences${'$'}Editor;
-                move-result-object v5
-                invoke-interface {v5}, Landroid/content/SharedPreferences${'$'}Editor;->apply()V
-
-                :gboard_offline_suggestions_done
+                :gboard_offline_suggestions_apply
+                invoke-interface {v5}, Landroid/content/SharedPreferences\$Editor;->apply()V
                 return-void
             """.trimIndent()
         )
@@ -295,7 +297,7 @@ private val gboardOfflineSuggestionDefaults = bytecodePatch(
             0,
             "invoke-static {p0}, Lpki;->morpheOfflineSeedSuggestionDefaults(Landroid/content/Context;)V"
         )
-        println("[Gboard Offline] First-run defaults enable the suggestion strip, word suggestions and next-word prediction.")
+        println("[Gboard Offline] Seed each missing suggestion preference independently without overriding the user's saved values.")
     }
 }
 
