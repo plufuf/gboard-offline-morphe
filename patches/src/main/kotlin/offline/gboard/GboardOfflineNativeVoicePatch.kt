@@ -95,6 +95,8 @@ private class Contract(
     val recognizer: String,
     val methods: Map<Role, Method>,
     val inherited: List<Method>,
+    /** Gboard audio-cache interface methods; the offline recognizer deliberately returns no cached audio. */
+    val uncachedAudioMethods: List<Method>,
     val typeField: FieldReference,
     val callback: String,
     val callbackMethods: Map<String, Method>,
@@ -185,20 +187,46 @@ private fun resolveContract(): Contract {
         start.params().size != 3 || roles.getValue(Role.STOP_LISTENING).params().size != 1) {
         throw PatchException("Gboard recognizer method signatures changed")
     }
-    // Methods inherited from the recognizer's super-interfaces are copied from the Lite
-    // recognizer; they must not touch that class's own state.
-    val inherited = inheritedAbstract.map { abstract ->
+    // Copy only inherited helpers that are independent of Lite's instance state.
+    // The two Lsmf methods are Gboard's optional audio-cache accessors. JetsonLiteRecognizer
+    // forwards them to its own AudioCache field; reusing that forwarding code would bind our
+    // recognizer to Lite state. The offline recognizer has no Gboard-side audio cache (it streams
+    // audio directly to Local Model Host), so implement these API methods as null-returning.
+    val uncachedAudioMethods = mutableListOf<Method>()
+    val inherited = inheritedAbstract.mapNotNull { abstract ->
         val implementation = template.methods.singleOrNull { it.name == abstract.name && it.params() == abstract.params() }
             ?: throw PatchException("Lite recognizer does not implement ${abstract.sig()}")
-        val touchesTemplate = implementation.instructionsOrEmpty().any {
-            when (val reference = (it as? ReferenceInstruction)?.reference) {
-                is FieldReference -> reference.definingClass == template.type
-                is MethodReference -> reference.definingClass == template.type
-                else -> false
+        if (abstract.sig() == "l()[B" || abstract.sig() == "m(Lsme;)[B") {
+            val references = implementation.instructionsOrEmpty().mapNotNull {
+                (it as? ReferenceInstruction)?.reference
             }
+            val cacheFields = references.filterIsInstance<FieldReference>()
+                .filter { it.definingClass == template.type && it.type.startsWith("L") }.distinct()
+            val cacheField = cacheFields.singleOrNull()
+                ?: throw PatchException("Lite audio-cache accessor ${abstract.sig()} no longer delegates through one cache field")
+            val cacheCalls = references.filterIsInstance<MethodReference>().filter {
+                it.definingClass == cacheField.type && it.name == abstract.name &&
+                    it.params() == abstract.params() && it.returnType == "[B"
+            }.distinct()
+            if (cacheCalls.size != 1) {
+                throw PatchException("Lite audio-cache accessor ${abstract.sig()} changed its delegate")
+            }
+            uncachedAudioMethods += abstract
+            null
+        } else {
+            val touchesTemplate = implementation.instructionsOrEmpty().any {
+                when (val reference = (it as? ReferenceInstruction)?.reference) {
+                    is FieldReference -> reference.definingClass == template.type
+                    is MethodReference -> reference.definingClass == template.type
+                    else -> false
+                }
+            }
+            if (touchesTemplate) throw PatchException("${abstract.sig()} depends on the Lite recognizer")
+            implementation
         }
-        if (touchesTemplate) throw PatchException("${abstract.sig()} depends on the Lite recognizer")
-        implementation
+    }
+    if (uncachedAudioMethods.map { it.sig() }.toSet() != setOf("l()[B", "m(Lsme;)[B")) {
+        throw PatchException("Gboard audio-cache interface changed: ${uncachedAudioMethods.map { it.sig() }}")
     }
 
     val typeEnum = context.classDefBy(roles.getValue(Role.TYPE).returnType)
@@ -244,8 +272,8 @@ private fun resolveContract(): Contract {
 
     val result = resolveResultBuilder(resultMethod.params()[0], callback)
     return Contract(
-        factory, ramblerSessionField, holderField, contextField, recognizer, roles, inherited, typeField, callback,
-        callbackMethods, levelMethod, resultMethod, errorMethod, errorFields, result,
+        factory, ramblerSessionField, holderField, contextField, recognizer, roles, inherited,
+        uncachedAudioMethods, typeField, callback, callbackMethods, levelMethod, resultMethod, errorMethod, errorFields, result,
     )
 }
 
@@ -437,6 +465,14 @@ val gboardOfflineNativeVoicePatch = bytecodePatch(
                 AccessFlags.PUBLIC.value or AccessFlags.FINAL.value, null, null,
                 MutableMethodImplementation(implementation.implementation!!),
             ).toMutable())
+        }
+        // These methods are used only to retrieve optional cached microphone buffers. Returning
+        // null is the documented "no cached audio" state consumed by Gboard's facilitator.
+        for (method in contract.uncachedAudioMethods) {
+            owner.addInstance(method, method.params().size + 1, """
+                const/4 v0, 0x0
+                return-object v0
+            """)
         }
 
         val cb = contract.callback
