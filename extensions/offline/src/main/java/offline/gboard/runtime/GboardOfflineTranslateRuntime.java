@@ -66,7 +66,6 @@ public final class GboardOfflineTranslateRuntime {
     private static final String HOST_PACKAGE = "app.johninnl.modelhost";
     private static final String HOST_SERVICE = "app.johninnl.modelhost.service.ModelHostService";
     private static final String HOST_SIGNER = "1c45e972f387160e6994391954d0f1ebd983a2b0ab506e444645f4ca9f47bdc4";
-    private static final int ICON_RESOURCE = 0x7f0804b7;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor(new WorkerThreadFactory("gboard-offline-local-ai"));
@@ -126,10 +125,6 @@ public final class GboardOfflineTranslateRuntime {
         if (controller == null || context == null
                 || !CLONE_PACKAGE.equals(context.getPackageName())) return;
         try {
-            if (!"drawable".equals(context.getResources().getResourceTypeName(ICON_RESOURCE))) {
-                android.util.Log.w(TAG, "Gboard Translate icon resource is not a drawable in this APK.");
-                return;
-            }
             ClassLoader loader = controller.getClass().getClassLoader();
             Class<?> descriptor = Class.forName("mvd", false, loader);
             Class<?> builderType = Class.forName("muy", false, loader);
@@ -154,7 +149,11 @@ public final class GboardOfflineTranslateRuntime {
             Object builder = factory.invoke(null);
             setToken.invoke(builder, TOKEN);
             setIcon.invoke(builder, 0);
-            iconField.set(builder, Icon.createWithResource(context, ICON_RESOURCE));
+            // Use a stable Android system drawable. The previous 0x7f0804b7
+            // was an Apktool dummy ID with no drawable payload in Gboard 18.8.3;
+            // Icon.createWithResource(context, id) threw and aborted the entire
+            // Access Point registration, hiding both Translate and Voice typing.
+            iconField.set(builder, Icon.createWithResource("android", android.R.drawable.ic_menu_edit));
             titleField.set(builder, "AI Translate");
             setClick.invoke(builder, (Runnable) () -> MAIN.post(GboardOfflineTranslateRuntime::openToolsPanel));
             Object accessPoint = build.invoke(builder);
