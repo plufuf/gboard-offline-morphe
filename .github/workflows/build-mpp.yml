@@ -107,6 +107,17 @@ jobs:
           grep -F 'listOf("ru-ru", "kk")' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F '"@raw/ru-ru_d3", "@raw/kk_d3"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F 'Icon.createWithResource("android", android.R.drawable.ic_menu_edit)' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
+          test -s patches/src/main/kotlin/offline/gboard/GboardOfflineCloudTranslatePatch.kt
+          test -s patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          test -s extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineRecognizer.java
+          test -s extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineSpeechHost.java
+          test -s extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineEndpointer.java
+          grep -F 'config_translate' patches/src/main/kotlin/offline/gboard/GboardOfflineCloudTranslatePatch.kt
+          grep -F 'Lkmb;->an(String)V' patches/src/main/kotlin/offline/gboard/GboardOfflineCloudTranslatePatch.kt
+          grep -F 'gboardOfflineNativeVoicePatch' patches/src/main/kotlin/offline/gboard/GboardOfflineSuitePatch.kt
+          grep -F 'metadataEntries' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F '"locale":"ru-RU"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F '"locale":"kk"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
 
       - name: Generate patch list
         run: ./gradlew :patches:generatePatchesList -Pversion=0.1.${{ github.run_number }} --no-daemon
@@ -190,12 +201,20 @@ jobs:
           unzip -p "$BUNDLE" extensions/gboard-offline.rve > runtime.dex
           test -s runtime.dex
           grep -aF "Loffline/gboard/runtime/GboardOfflineTranslateRuntime;" runtime.dex
+          grep -aF "Loffline/gboard/runtime/GboardOfflineRecognizer;" runtime.dex
+          grep -aF "Loffline/gboard/runtime/GboardOfflineSpeechHost;" runtime.dex
+          grep -aF "Loffline/gboard/runtime/GboardOfflineEndpointer;" runtime.dex
           grep -aF "Lapp/johninnl/modelhost/api/ModelHostClient;" runtime.dex
           grep -aF "Lapp/johninnl/modelhost/api/SpeechSession;" runtime.dex
           grep -aF "openSpeechSession" runtime.dex
+          grep -aF "voiceProbability" runtime.dex
           grep -aF "Voice typing" runtime.dex
           grep -aF "AI Translate" runtime.dex
           grep -aF "translate" runtime.dex
+          if strings -n 2 runtime.dex | grep -E 'android/speech/SpeechRecognizer|android/speech/tts'; then
+            echo "Runtime DEX must not use Android/Google speech recognizers or TTS."
+            exit 1
+          fi
           if strings -n 2 runtime.dex | grep -E '^L[^/;]+;$'; then
             echo "Unsafe unqualified class descriptor found in extension DEX."
             exit 1
