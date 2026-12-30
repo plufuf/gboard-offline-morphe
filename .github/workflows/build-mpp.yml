@@ -13,6 +13,10 @@ on:
       - "gradle/libs.versions.toml"
   workflow_dispatch:
 
+concurrency:
+  group: gboard-offline-morphe-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -42,12 +46,12 @@ jobs:
           # These are genuine d3 packs for the exact Russian and Kazakh locales.
           RU_URL="https://www.gstatic.com/android/keyboard/dictionarypack/prod/ru-ru_d3_2026090309_f073a29a2cbe634bmain.dict"
           RU_SIZE="15224804"
-          RU_CHECKSUM="4ef2bcecd16a88c56583150745fe6a7a"
-          RU_RAW_CHECKSUM="d38ec2df72abd24ffc74488b37bfeb8a"
+          RU_CHECKSUM="d38ec2df72abd24ffc74488b37bfeb8a"
+          RU_RAW_CHECKSUM="4ef2bcecd16a88c56583150745fe6a7a"
           KK_URL="https://www.gstatic.com/android/keyboard/dictionarypack/prod/kk_d3_2026062501_d03c1a6f3a5d77f0main.dict"
           KK_SIZE="4493764"
-          KK_CHECKSUM="ceada4347c423ea58a0ce51de85aeb89"
-          KK_RAW_CHECKSUM="d30163fb4df81d0d6cc66b2da0efba67"
+          KK_CHECKSUM="d30163fb4df81d0d6cc66b2da0efba67"
+          KK_RAW_CHECKSUM="ceada4347c423ea58a0ce51de85aeb89"
 
           curl -fsSL --retry 3 "$RU_URL" -o patches/src/main/resources/dictionaries/ru-ru_d3.dict
           curl -fsSL --retry 3 "$KK_URL" -o patches/src/main/resources/dictionaries/kk_d3.dict
@@ -66,14 +70,14 @@ jobs:
           packs = {
               "Russian": (
                   Path("patches/src/main/resources/dictionaries/ru-ru_d3.dict"),
-                  "4ef2bcecd16a88c56583150745fe6a7a",
                   "d38ec2df72abd24ffc74488b37bfeb8a",
+              "4ef2bcecd16a88c56583150745fe6a7a",
                   15_224_804,
               ),
               "Kazakh": (
                   Path("patches/src/main/resources/dictionaries/kk_d3.dict"),
-                  "ceada4347c423ea58a0ce51de85aeb89",
                   "d30163fb4df81d0d6cc66b2da0efba67",
+              "ceada4347c423ea58a0ce51de85aeb89",
                   4_493_764,
               ),
           }
