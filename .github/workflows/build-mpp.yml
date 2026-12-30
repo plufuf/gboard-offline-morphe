@@ -121,6 +121,9 @@ jobs:
           grep -F 'startNativeVoiceFromGboard' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
           grep -F 'EditorIdentity' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
           ! grep -F 'getCurrentInputEditorInfo() != editor' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
+          grep -F 'LinearLayout.LayoutParams.WRAP_CONTENT, false)' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
+          grep -F 'panel.setFocusable(false)' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
+          grep -F 'maybeAutoStartVoice(activeVoiceTarget, panel, voiceApplyButton)' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
           grep -F 'metadataEntries' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F '"locale":"ru-RU"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F '"locale":"kk"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
