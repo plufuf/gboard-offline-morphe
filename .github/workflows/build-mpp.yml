@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/build-mpp.yml"
       - "patches/**"
+      - "extensions/**"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle.properties"
@@ -46,6 +47,7 @@ jobs:
           grep -F "Install Gboard Offline beside original" patches-list.json
           grep -F "Disable GIFs and Stickers (keep Emoji)" patches-list.json
           grep -F "Block identified telemetry and diagnostic upload paths" patches-list.json
+          grep -F "Local AI Translate (Local Model Host)" patches-list.json
 
       - name: Build Android Morphe bundle (DEX)
         run: ./gradlew :patches:buildAndroid -Pversion=0.1.${{ github.run_number }} -PpatchesName="Gboard Offline" --no-daemon
@@ -63,6 +65,19 @@ jobs:
           unzip -p "$BUNDLE" META-INF/MANIFEST.MF | tee bundle-manifest.txt
           grep -F "Name: Gboard Offline" bundle-manifest.txt
           grep -F "Patcher-Version: 2.9.2" bundle-manifest.txt
+
+      - name: Verify Local Model Host runtime survived R8
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="$(find patches/build/libs -maxdepth 1 -type f -name 'patches-*.mpp' ! -name '*-sources.mpp' ! -name '*-javadoc.mpp' -print -quit)"
+          test -n "$BUNDLE"
+          unzip -p "$BUNDLE" extensions/gboard-offline.rve > runtime.dex
+          test -s runtime.dex
+          grep -aF "Loffline/gboard/runtime/GboardOfflineTranslateRuntime;" runtime.dex
+          grep -aF "Lapp/johninnl/modelhost/api/ModelHostClient;" runtime.dex
+          grep -aF "AI Translate" runtime.dex
+          grep -aF "translate" runtime.dex
 
       - name: Publish latest bundle and source index
         shell: bash
