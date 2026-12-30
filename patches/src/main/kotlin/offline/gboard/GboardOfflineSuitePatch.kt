@@ -27,12 +27,12 @@ private val GBOARD_OFFLINE_SUITE_TARGET = Compatibility(
  * One-click entry point for the actual offline clone.
  *
  * Selecting this patch pulls in the separate-package clone, GIF/sticker UI suppression,
- * identified telemetry suppressors and the Local Model Host AI Translate runtime. It then
+ * identified telemetry suppressors and the Local Model Host AI Translate runtime and LeanType Whisper companion speech client. It then
  * removes INTERNET from the cloned app manifest. Binder inference does not need INTERNET.
  */
 val enforceGboardOfflineSuite = resourcePatch(
     name = "Gboard Offline — complete offline suite (select this)",
-    description = "Clones Gboard, removes GIF/sticker UI, adds local translation and voice typing through Local Model Host, installs Russian/Kazakh offline dictionaries, suppresses identified telemetry, and removes Internet permission.",
+    description = "Clones Gboard, removes GIF/sticker UI, adds Local Model Host translation and the upstream LeanType Whisper voice engine, installs Russian/Kazakh offline dictionaries, suppresses identified telemetry, and removes Internet permission.",
     default = true
 ) {
     compatibleWith(GBOARD_OFFLINE_SUITE_TARGET)
@@ -74,6 +74,16 @@ val enforceGboardOfflineSuite = resourcePatch(
                 hostPackage.setAttribute("android:name", "app.johninnl.modelhost")
                 queries.appendChild(hostPackage)
                 hostQueriesAdded = true
+            }
+
+            val voicePackageDeclared = (0 until queries.childNodes.length)
+                .mapNotNull { queries.childNodes.item(it) as? Element }
+                .any { it.tagName == "package" &&
+                    it.getAttribute("android:name") == "com.leanbitlab.leantype.voice.offline.debug" }
+            if (!voicePackageDeclared) {
+                val voicePackage = doc.createElement("package")
+                voicePackage.setAttribute("android:name", "com.leanbitlab.leantype.voice.offline.debug")
+                queries.appendChild(voicePackage)
             }
 
             val hasRecordAudio = (0 until root.childNodes.length)
