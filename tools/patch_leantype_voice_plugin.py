@@ -10,7 +10,7 @@ old = """    internal fun isTrusted(packages: List<String>, debugBuild: Boolean,
         packages.any { it in HOST_PACKAGES && (debugBuild || RELEASE_CERT in certsOf(it)) }"""
 new = """    internal fun isTrusted(packages: List<String>, debugBuild: Boolean, certsOf: (String) -> Set<String>): Boolean =
         packages.any { it in HOST_PACKAGES && (debugBuild || RELEASE_CERT in certsOf(it)) } ||
-            packages.any { it.startsWith("com.google.android.inputmethod.latin.") }"""
+            (debugBuild && packages.any { it.startsWith("com.google.android.inputmethod.latin.") })"""
 if new not in source:
     if old not in source:
         raise SystemExit("CallerCheck.kt no longer matches the pinned upstream revision")
@@ -166,4 +166,4 @@ if "ModelImportActivity" not in xml:
     xml = xml.replace(marker, activity_tag + marker)
     manifest.write_text(xml, encoding="utf-8")
 
-print("Patched pinned LeanType Voice Plugin for Gboard clone IPC and added a standalone Whisper model importer.")
+print("Patched pinned LeanType Voice Plugin: debug-only Gboard clone IPC allowlist and standalone Whisper model importer.")
