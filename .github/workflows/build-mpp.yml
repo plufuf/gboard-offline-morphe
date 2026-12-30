@@ -157,7 +157,9 @@ jobs:
           grep -F 'listOf("ru-ru", "kk")' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F '"@raw/ru_ru_d3", "@raw/kk_d3"' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F 'gboardOfflineLocalTranslateAccessPointCatalog' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
-          grep -F '0x7f0300d9' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F 'Lmxq;' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F 'appendLocalTranslateAction' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
+          grep -F 'appendLocalTranslateAction(String[] entries)' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
           grep -F 'gboard_offline_ai_translate' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt
           grep -F 'gboardOfflineLocalTranslateAccessPointCatalog' patches/src/main/kotlin/offline/gboard/GboardOfflinePatches.kt | wc -l
           grep -F 'Icon.createWithResource("android", android.R.drawable.ic_menu_edit)' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java
