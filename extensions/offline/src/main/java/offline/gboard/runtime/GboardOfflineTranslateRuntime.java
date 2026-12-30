@@ -61,7 +61,6 @@ import java.util.concurrent.ThreadFactory;
  */
 public final class GboardOfflineTranslateRuntime {
     private static final String TAG = "GboardOffline";
-    private static final String CLONE_PACKAGE = "com.google.android.inputmethod.latin.offline";
     private static final String TOKEN = "gboard_offline_ai_translate";
     private static final String HOST_PACKAGE = "app.johninnl.modelhost";
     private static final String HOST_SERVICE = "app.johninnl.modelhost.service.ModelHostService";
@@ -108,8 +107,9 @@ public final class GboardOfflineTranslateRuntime {
     }
 
     public static Object includeOrderCatalog(Context context, Object original) {
-        if (context == null || !CLONE_PACKAGE.equals(context.getPackageName())
-                || !(original instanceof java.util.Collection<?>)) return original;
+        // This DEX extension is merged only into the clone. Morphe permits a configurable
+        // package suffix, so hard-coding ".offline" silently disabled the toolbar action.
+        if (context == null || !(original instanceof java.util.Collection<?>)) return original;
         try {
             java.util.ArrayList<Object> items = new java.util.ArrayList<>((java.util.Collection<?>) original);
             // The stock token routes into Gboard's Google-backed TranslateUiExtension.
@@ -126,8 +126,8 @@ public final class GboardOfflineTranslateRuntime {
 
     /** Called after the native Access Point controller is constructed. */
     public static void afterControllerCreated(Object controller, Context context) {
-        if (controller == null || context == null
-                || !CLONE_PACKAGE.equals(context.getPackageName())) return;
+        // The extension is present only in the patched clone; its package suffix is configurable.
+        if (controller == null || context == null) return;
         try {
             ClassLoader loader = controller.getClass().getClassLoader();
             Class<?> descriptor = Class.forName("mvd", false, loader);
