@@ -1,45 +1,54 @@
-# Gboard Offline — custom Morphe patch bundle
+# Gboard Offline — custom Morphe patch source
 
-**Target:** `com.google.android.inputmethod.latin`  
+**Target APK:** `com.google.android.inputmethod.latin`  
 **Version:** `18.8.3.1022711984-release-arm64-v8a`  
 **Version code:** `176125038`  
-**ABI:** `arm64-v8a` only
+**ABI:** `arm64-v8a`
 
-This project builds a separate Gboard app called **Gboard Offline** at `com.google.android.inputmethod.latin.offline`. The stock Gboard package is not renamed or removed.
+## Add this source to Morphe
+
+Open this link on the Android device with Morphe installed:
+
+[Add Gboard Offline source to Morphe](https://morphe.software/add-source?github=plufuf/gboard-offline-morphe)
+
+Or in Morphe Manager: **Sources → + → Remote**, then paste:
+
+`https://github.com/plufuf/gboard-offline-morphe`
+
+Morphe's repository source keeps itself updated from `patches-bundle.json`. The direct bundle URL is:
+`https://raw.githubusercontent.com/plufuf/gboard-offline-morphe/main/Gboard-Offline.mpp`
 
 ## Included patches
 
-1. **Install Gboard Offline beside original** — updates the manifest package, provider authorities, app-scoped permission declarations and component permission references, relative component names, process names, Phenotype registration metadata app-id suffixes, deep-link hosts, authority references under `res/xml`, and launcher label. Its launcher trampoline is redirected to the clone's own SettingsActivity. Depends on a signature-check bypass, an AAPT XML workaround, a targeted Phenotype reset-assertion fix, and a launcher entry redirect.
-2. **Disable GIFs and Stickers (keep Emoji)** — hooks the 18.8.3 flag getter `Lomn;->g()Ljava/lang/Object;` and forces only the `disable_gifs_stickers` Boolean flag to `true`. It does not delete emoji resources.
-3. **Block identified telemetry and diagnostic upload paths** — suppresses `Lqiq;->b()Z` logger creation, returns an already-completed no-op future from `ClearcutMetricSnapshotTransmitter.a`, returns a successful WorkManager result from `DailyPingWorker.c`, disables the Primes `LifeboatReceiver`, `AppDoctorReceiver`, and native crash sidecar entry point, and blocks the reporting widget route.
+1. **Install Gboard Offline beside original** — changes the package to `com.google.android.inputmethod.latin.offline`, updates associated authorities/permissions/processes/metadata/deep links and launcher label. It uses targeted prerequisite patches for the package clone.
+2. **Disable GIFs and Stickers (keep Emoji)** — overrides the Gboard 18.8.3 `disable_gifs_stickers` feature flag. Emoji assets and ordinary emoji remain.
+3. **Block identified telemetry and diagnostic upload paths** — suppresses specific Clearcut/Primes, WorkManager ping, native crash sidecar, App Doctor/Lifeboat and reporting-widget routes.
 
-The descriptors were cross-checked against a public 18.8.3 release smali tree. Fingerprints are intended to fail rather than silently apply to a changed target.
+## Build verification
 
-## Build status
+- Official Morphe Gradle plugin: `software.morphe.patches` 2.3.1.
+- Morphe Patcher API: 2.9.2.
+- The Kotlin source compiled; Morphe's Android build task completed.
+- The final `Gboard-Offline.mpp` ZIP passed integrity checks and contains `classes.dex` (42,312 bytes).
+- The manifest identifies the bundle as `Gboard Offline`, version `0.1.7`, Patcher-Version `2.9.2`.
+- All three public patch entries were found in `patches-list.json`.
+- Successful CI: [Build Gboard Offline Morphe bundle](https://github.com/plufuf/gboard-offline-morphe/actions/runs/52726475136).
+- MPP SHA-256: `e3143b22002b82e4dc8524b6c826b1e016a5636d8c603ee2816288da33f87a6b`.
 
-- Kotlin source **compiled successfully against the real Morphe Patcher API** in GitHub Actions.
-- The resulting `Gboard-Offline-0.1.0.mpp` was extracted from the CI artifact and checked as a ZIP/JAR containing the compiled patch class.
-- It is a patch bundle, **not an APK**. It has not yet been applied to the exact Gboard APK or tested on a phone.
+## Important limitations
 
-## Download and use
+- This is a Morphe **patch bundle**, not an APK. It still needs to be applied to the exact original Gboard APK in Morphe and the resulting APK installed and tested on the phone.
+- The earlier uploaded original APK is not available in the current build session, so no final APK has been produced or device-tested yet.
+- Local RU↔EN AI translation through Local Model Host is not integrated yet.
+- Telemetry suppression is targeted, not a global network firewall.
+- Internet permission is retained for the planned local-model integration.
 
-Open the successful [GitHub Actions build](https://github.com/plufuf/gboard-offline-morphe/actions/runs/52724068625), download the `Gboard-Offline-MPP` artifact, extract `Gboard-Offline-0.1.0.mpp`, then in Morphe open **Sources → + → Local** and select that file.
+## Build locally
 
-The Actions artifact currently expires on **January 13, 2027**. The repository is the source of truth; a new successful run publishes a fresh artifact.
-
-## Known limitations
-
-- Remote auto-updating source metadata for adding the GitHub repository directly in Morphe has not been configured yet. Use the local `.mpp` import above.
-- Telemetry suppression is targeted; it is **not a global firewall** and does not prove that all network traffic is disabled.
-- The Android `INTERNET` permission is retained for a future local model companion. Local RU↔EN AI translation through Local Model Host is **not included yet**.
-- The clone defaults to package suffix `.offline` and label `Gboard Offline`.
-
-## Build environment
-
-The workflow uses JDK 21, Gradle 9.9.4, Kotlin 2.4.21, Morphe Patcher 2.9.1-dev.13, and the matching Morphe Smali revision `a68ae1212f`.
+Requires JDK 21 and network access to Maven Central/JitPack/Gradle Plugin Portal.
 
 ```bash
-./gradlew clean jar
+./gradlew :patches:generatePatchesList :patches:buildAndroid --no-daemon
 ```
 
-Expected output: `build/libs/Gboard-Offline-0.1.0.mpp`.
+The main patch bundle is created under `patches/build/libs/`.
