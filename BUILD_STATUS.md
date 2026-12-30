@@ -10,7 +10,7 @@
 
 ## Pending verification / features
 
-- [ ] CI build for the new complete offline suite.
+- [x] CI build for complete offline suite 0.1.8 succeeded; generated DEX contains `GboardOfflineSuitePatchKt` and the MPP ZIP integrity check passed.
 - [ ] Apply the MPP to the exact original APK and confirm manifest permissions in the generated APK.
 - [ ] Runtime-test install beside stock Gboard, typing, autocorrection, swipe, dictionaries, emoji and absence of GIF/sticker entry points.
 - [ ] Check that the keyboard cannot perform network requests on-device.
