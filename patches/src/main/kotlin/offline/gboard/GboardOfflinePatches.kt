@@ -204,8 +204,8 @@ private val gboardLauncherEntryPatch = bytecodePatch(
  */
 val installGboardOfflineBesideOriginal = resourcePatch(
     name = "Install Gboard Offline beside original",
-    description = "Clone Gboard under a separate package and launcher label; keep stock Gboard installed.",
-    default = true
+    description = "Clone Gboard under a separate package and launcher label; keep stock Gboard installed. Normally selected through the complete offline suite.",
+    default = false
 ) {
     compatibleWith(GBOARD_1883_RELEASE)
     dependsOn(gboardAaptWorkaround, gboardSignatureBypass, gboardPhenotypeResilience, gboardLauncherEntryPatch)
@@ -369,8 +369,8 @@ val installGboardOfflineBesideOriginal = resourcePatch(
  */
 val disableGifsAndStickersKeepEmoji = bytecodePatch(
     name = "Disable GIFs and Stickers (keep Emoji)",
-    description = "Force only the disable_gifs_stickers flag; normal Emoji remain available.",
-    default = true
+    description = "Force only the disable_gifs_stickers flag; normal Emoji remain available. UI tab removal is not yet implemented.",
+    default = false
 ) {
     compatibleWith(GBOARD_1883_RELEASE)
 
@@ -407,8 +407,8 @@ val disableGifsAndStickersKeepEmoji = bytecodePatch(
  */
 val blockIdentifiedTelemetry = bytecodePatch(
     name = "Block identified telemetry and diagnostic upload paths",
-    description = "Suppress Clearcut logger creation, Primes snapshot upload, Daily Ping, Lifeboat/AppDoctor and native crash sidecar.",
-    default = true
+    description = "Suppress identified Gboard reporting paths. Normally selected through the complete offline suite.",
+    default = false
 ) {
     compatibleWith(GBOARD_1883_RELEASE)
 
