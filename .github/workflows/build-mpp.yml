@@ -165,6 +165,8 @@ jobs:
           grep -F 'Liqp;' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
           grep -F 'Handling LAUNCH_VOICE_IME [SDG]' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
           grep -F 'Lsmk;->g(Lojj;)Z' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          grep -F 'Liqp;->n()V' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
+          grep -F 'fallbackSwitch.addInstructions' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
           grep -F 'RECOGNIZER = "Loffline/gboard/runtime/GboardOfflineRecognizer;"' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
           grep -F 'RECOGNIZER->create' patches/src/main/kotlin/offline/gboard/GboardOfflineNativeVoicePatch.kt
           grep -F 'TaskRequests.translate' extensions/offline/src/main/java/offline/gboard/runtime/GboardOfflineTranslateRuntime.java

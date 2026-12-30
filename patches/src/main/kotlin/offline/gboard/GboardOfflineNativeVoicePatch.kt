@@ -430,6 +430,33 @@ val gboardOfflineNativeVoicePatch = bytecodePatch(
                     it.name == "c" && it.type == "I"
             } == true
         }) { "NGA voice handler event discriminator changed." }
+
+        // In Gboard 18.8.3, the fallback recognizer is lazy. Liqp.n() asks the supplier
+        // for the VoiceInputManager recognizer and stores it in Liqp.g. Calling Liqp.g
+        // directly before n() dereferenced null on a normal first microphone launch.
+        // Force this clone down that local fallback path even when Enhanced Voice's
+        // "fallback is inside SD stack" feature flag is enabled.
+        val fallbackSwitch = ngaSwitcher.methods.singleOrNull {
+            it.name == "n" && it.returnType == "V" && it.parameterTypes.isEmpty()
+        } ?: error("Gboard 18.8.3 NGA fallback switch Liqp.n()V changed")
+        val fallbackInstructions = fallbackSwitch.implementation?.instructions
+            ?: error("NGA fallback switch has no implementation")
+        check(fallbackSwitch.strings().contains("not switching to fallback. fallback is inside SD stack [SDG]")) {
+            "NGA fallback feature-flag guard changed."
+        }
+        check(fallbackSwitch.strings().contains("switching to fallback [SDG]")) {
+            "NGA fallback creation path changed."
+        }
+        val featureFlagCall = fallbackInstructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            instruction.opcode == Opcode.INVOKE_VIRTUAL && reference?.definingClass == "Ljava/lang/Boolean;" &&
+                reference.name == "booleanValue" && reference.returnType == "Z" && reference.parameterTypes.isEmpty()
+        }
+        check(featureFlagCall >= 0 && fallbackInstructions.getOrNull(featureFlagCall + 1)?.opcode == Opcode.MOVE_RESULT) {
+            "NGA fallback feature flag read changed; refusing to bypass an unknown branch."
+        }
+        fallbackSwitch.addInstructions(featureFlagCall + 2, "const/4 v0, 0x0")
+
         ngaHandle.addInstructions(0, """
             iget-object v23, p1, Lojj;->b:[Lqey;
             const/16 v24, 0x0
@@ -439,7 +466,12 @@ val gboardOfflineNativeVoicePatch = bytecodePatch(
             move/from16 t0, v23
             move/from16 t1, v24
             if-ne t0, t1, :gboard_offline_not_voice
+            invoke-virtual {p0}, Liqp;->n()V
             iget-object v23, p0, Liqp;->g:Lsmk;
+            if-nez v23, :gboard_offline_voice_ready
+            const/4 v23, 0x0
+            return v23
+            :gboard_offline_voice_ready
             invoke-interface {v23, p1}, Lsmk;->g(Lojj;)Z
             move-result v23
             return v23
