@@ -40,7 +40,8 @@ val enforceGboardOfflineSuite = resourcePatch(
     dependsOn(
         installGboardOfflineBesideOriginal,
         disableGifsAndStickersKeepEmoji,
-        blockIdentifiedTelemetry
+        blockIdentifiedTelemetry,
+        gboardOfflineLocalTranslatePatch
     )
 
     execute {
@@ -48,7 +49,32 @@ val enforceGboardOfflineSuite = resourcePatch(
         check(manifestFile.exists()) { "AndroidManifest.xml was not found" }
 
         var internetPermissionsRemoved = 0
+        var hostQueriesAdded = false
         document(manifestFile.absolutePath).use { doc ->
+            val root = doc.documentElement
+                ?: error("Manifest root element is missing")
+            var queries = (0 until root.childNodes.length)
+                .mapNotNull { root.childNodes.item(it) as? Element }
+                .firstOrNull { it.tagName == "queries" }
+            if (queries == null) {
+                queries = doc.createElement("queries")
+                val application = (0 until root.childNodes.length)
+                    .mapNotNull { root.childNodes.item(it) as? Element }
+                    .firstOrNull { it.tagName == "application" }
+                if (application != null) root.insertBefore(queries, application)
+                else root.appendChild(queries)
+            }
+            val alreadyDeclared = (0 until queries.childNodes.length)
+                .mapNotNull { queries.childNodes.item(it) as? Element }
+                .any { it.tagName == "package" &&
+                    it.getAttribute("android:name") == "app.johninnl.modelhost" }
+            if (!alreadyDeclared) {
+                val hostPackage = doc.createElement("package")
+                hostPackage.setAttribute("android:name", "app.johninnl.modelhost")
+                queries.appendChild(hostPackage)
+                hostQueriesAdded = true
+            }
+
             val tags = listOf("uses-permission", "uses-permission-sdk-23")
             for (tag in tags) {
                 val nodes = doc.getElementsByTagName(tag)
@@ -73,7 +99,8 @@ val enforceGboardOfflineSuite = resourcePatch(
         }
         println(
             "[Gboard Offline] Complete offline suite selected; removed " +
-                "$internetPermissionsRemoved INTERNET permission declaration(s)."
+                "$internetPermissionsRemoved INTERNET permission declaration(s); " +
+                "Local Model Host package visibility " + (if (hostQueriesAdded) "added" else "already present") + "."
         )
     }
 }
