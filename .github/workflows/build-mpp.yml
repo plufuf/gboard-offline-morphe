@@ -227,8 +227,10 @@ jobs:
           git add Gboard-Offline.mpp patches-bundle.json patches-list.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: publish Morphe bundle [skip ci]"
-            # Documentation or source commits may land while the bundle is building.
-            # Rebase the generated bundle/index commit onto the latest main before pushing.
+            # Gradle may leave modified tracked build metadata after the bundle commit.
+            # The bundle and indexes are already committed; discard only residual worktree
+            # changes before rebasing that commit onto the latest main.
+            git reset --hard HEAD
             git fetch origin main
             git rebase origin/main
             git push origin HEAD:main
