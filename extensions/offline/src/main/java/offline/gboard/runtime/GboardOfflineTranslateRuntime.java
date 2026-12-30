@@ -890,10 +890,46 @@ public final class GboardOfflineTranslateRuntime {
         });
     }
 
+    /** Stable description of the active editor; Android may return a fresh EditorInfo object. */
+    private static final class EditorIdentity {
+        final int fieldId;
+        final int inputType;
+        final int imeOptions;
+        final int actionId;
+        final String packageName;
+        final String privateImeOptions;
+        final String fieldName;
+
+        EditorIdentity(EditorInfo info) {
+            fieldId = info.fieldId;
+            inputType = info.inputType;
+            imeOptions = info.imeOptions;
+            actionId = info.actionId;
+            packageName = info.packageName;
+            privateImeOptions = info.privateImeOptions;
+            fieldName = info.fieldName;
+        }
+
+        boolean matches(EditorInfo info) {
+            return info != null
+                && fieldId == info.fieldId
+                && inputType == info.inputType
+                && imeOptions == info.imeOptions
+                && actionId == info.actionId
+                && same(packageName, info.packageName)
+                && same(privateImeOptions, info.privateImeOptions)
+                && same(fieldName, info.fieldName);
+        }
+
+        private static boolean same(String a, String b) {
+            return a == null ? b == null : a.equals(b);
+        }
+    }
+
     private static final class VoiceTarget {
         final InputMethodService ime;
         final InputConnection connection;
-        final EditorInfo editor;
+        final EditorIdentity editorIdentity;
         final String documentText;
         final String selectedText;
         final int selectionStart;
@@ -903,7 +939,7 @@ public final class GboardOfflineTranslateRuntime {
                     String documentText, String selectedText, int selectionStart, int selectionEnd) {
             this.ime = ime;
             this.connection = connection;
-            this.editor = editor;
+            this.editorIdentity = editor == null ? null : new EditorIdentity(editor);
             this.documentText = documentText;
             this.selectedText = selectedText;
             this.selectionStart = selectionStart;
@@ -932,8 +968,8 @@ public final class GboardOfflineTranslateRuntime {
 
         boolean isCurrent() {
             try {
-                if (activeService.get() != ime || ime.getCurrentInputConnection() != connection
-                        || ime.getCurrentInputEditorInfo() != editor) return false;
+                if (activeService.get() != ime || ime.getCurrentInputConnection() == null
+                        || !editorIdentity.matches(ime.getCurrentInputEditorInfo())) return false;
                 CharSequence selected = connection.getSelectedText(0);
                 String currentSelection = selected == null ? "" : selected.toString();
                 if (!selectedText.equals(currentSelection)) return false;
@@ -1021,7 +1057,7 @@ public final class GboardOfflineTranslateRuntime {
         private static final int MAX_CONTEXT_CHARS = 8192;
         final InputMethodService ime;
         final InputConnection connection;
-        final EditorInfo editor;
+        final EditorIdentity editorIdentity;
         final String text;
         final String documentText;
         final String beforeCursor;
@@ -1034,7 +1070,7 @@ public final class GboardOfflineTranslateRuntime {
                  String selectedText, boolean selectionMode) {
             this.ime = ime;
             this.connection = connection;
-            this.editor = editor;
+            this.editorIdentity = editor == null ? null : new EditorIdentity(editor);
             this.text = text;
             this.documentText = documentText;
             this.beforeCursor = beforeCursor;
@@ -1072,8 +1108,8 @@ public final class GboardOfflineTranslateRuntime {
 
         boolean isCurrent() {
             try {
-                if (activeService.get() != ime || ime.getCurrentInputConnection() != connection
-                        || ime.getCurrentInputEditorInfo() != editor) return false;
+                if (activeService.get() != ime || ime.getCurrentInputConnection() == null
+                        || !editorIdentity.matches(ime.getCurrentInputEditorInfo())) return false;
                 CharSequence selected = connection.getSelectedText(0);
                 String currentSelection = selected == null ? "" : selected.toString();
                 if (!selectedText.equals(currentSelection)) return false;
