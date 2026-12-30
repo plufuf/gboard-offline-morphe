@@ -243,9 +243,11 @@ jobs:
           grep -aF "startNativeVoiceFromGboard" runtime.dex
           grep -aF "EditorIdentity" runtime.dex
           grep -aF "Lapp/johninnl/modelhost/api/ModelHostClient;" runtime.dex
-          grep -aF "Lapp/johninnl/modelhost/api/SpeechSession;" runtime.dex
-          grep -aF "openSpeechSession" runtime.dex
-          grep -aF "voiceProbability" runtime.dex
+          grep -aF "Lcom/leanbitlab/leantype/voice/IVoiceEngine;" runtime.dex
+          grep -aF "Lcom/leanbitlab/leantype/voice/IVoiceCallback;" runtime.dex
+          grep -aF "Lcom/leanbitlab/leantype/voice/VoiceSessionConfig;" runtime.dex
+          grep -aF "getModelState" runtime.dex
+          grep -aF "Whisper model is not ready" runtime.dex
           grep -aF "Voice typing" runtime.dex
           grep -aF "AI Translate" runtime.dex
           grep -aF "translate" runtime.dex
