@@ -36,6 +36,7 @@ private const val JETSON_FACTORY_LOG = "[Jetson] Neither S3 nor Lite model is av
 private const val CALLBACK_CLASS = "com/google/android/apps/inputmethod/libs/voiceime/VoiceInputManager\$RecognizerCallback"
 private const val TEMPLATE_CLASS = "com/google/android/apps/inputmethod/libs/agenticdictation/lite/JetsonLiteRecognizer"
 private const val RESULT_LOG = "Ignored a recognition event with no results."
+private const val RESULT_CALLBACK_LOG = "onTranscriptionUpdate"
 /** Log tags of Gboard's two on-device engines; both open the dictation session the same way. */
 private val ON_DEVICE_ENGINES = listOf("SodaRecognizer.java", "JetsonLiteRecognizer.java")
 
@@ -259,9 +260,27 @@ private fun resolveContract(): Contract {
     val levelMethod = abstractCallbacks.singleOrNull { it.params() == listOf("I") }
         ?: throw PatchException("Callback level method not found")
     val errorEnum = errorMethod.params().singleOrNull() ?: throw PatchException("Callback error signature changed")
+    // Do not infer the result callback from "one object parameter": Gboard also has
+    // onStopListening(Lsna;)V. The concrete VoiceInputManager callback logs
+    // onTranscriptionUpdate for the result method, so resolve that method by its own
+    // source marker and then match its exact signature against the callback interface.
+    val resultCallbackImplementation = callbackImpl.methods.singleOrNull {
+        RESULT_CALLBACK_LOG in it.strings()
+    } ?: throw PatchException("Gboard transcription callback implementation not found")
+    if (resultCallbackImplementation.params().size != 1 ||
+        !resultCallbackImplementation.params()[0].startsWith("L") ||
+        resultCallbackImplementation.params()[0] == errorEnum ||
+        resultCallbackImplementation.returnType != "V"
+    ) {
+        throw PatchException("Gboard transcription callback signature changed: ${resultCallbackImplementation.sig()}")
+    }
     val resultMethod = abstractCallbacks.singleOrNull {
-        it.params().size == 1 && it.params()[0].startsWith("L") && it.params()[0] != errorEnum
-    } ?: throw PatchException("Callback result method not found")
+        it.name == resultCallbackImplementation.name &&
+            it.params() == resultCallbackImplementation.params() &&
+            it.returnType == resultCallbackImplementation.returnType
+    } ?: throw PatchException(
+        "Gboard transcription callback ${resultCallbackImplementation.sig()} is not declared by RecognizerCallback"
+    )
     if (callbackMethods.values.any { it.params().isNotEmpty() || it.returnType != "V" }) {
         throw PatchException("Callback signatures changed")
     }
