@@ -14,6 +14,9 @@ repositories {
 dependencies {
     // Compile against the public Morphe Patcher API. Morphe supplies its runtime when loading the bundle.
     compileOnly("io.github.morpheapp:morphe-patcher:2.9.1-dev.13")
+    // Morphe publishes its pinned Smali fork as a runtime dependency, but its dexlib2 types
+    // appear in public patcher API signatures and are needed by Kotlin during compilation.
+    compileOnly("com.github.MorpheApp.smali:smali:a68ae1212f")
 }
 
 java {
