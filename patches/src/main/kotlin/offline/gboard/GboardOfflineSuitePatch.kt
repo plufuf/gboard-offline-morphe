@@ -41,7 +41,8 @@ val enforceGboardOfflineSuite = resourcePatch(
         installGboardOfflineBesideOriginal,
         disableGifsAndStickersKeepEmoji,
         blockIdentifiedTelemetry,
-        gboardOfflineLocalTranslatePatch
+        gboardOfflineLocalTranslatePatch,
+        gboardOfflineNativeVoicePatch
     )
 
     execute {
