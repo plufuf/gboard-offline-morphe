@@ -28,17 +28,25 @@ The stock Gboard package is kept unchanged. The clone package is `com.google.and
 3. **Identified telemetry:** suppresses the documented Clearcut/Primes, WorkManager ping, native crash sidecar, App Doctor/Lifeboat and reporting-widget paths. This is targeted suppression, not a proof that every diagnostic path is gone.
 4. **No keyboard Internet permission:** removes `android.permission.INTERNET` from the cloned APK manifest. Gboard itself cannot open ordinary network sockets after this patch. This also disables online downloads and cloud features owned by the keyboard.
 
-## Local suggestions status
+## Offline suggestions and dictionaries
 
-The clone has a first-run initializer for Gboard 18.8.3's `show_suggestion_strip`, `show_suggestions`, and `next_word_prediction` preferences. It seeds them to `true` only once, so the user can subsequently change them in Gboard settings. This enables the controls; it does **not** bundle or copy the language-specific dictionary / prediction model files. Those model packs and learned user data still need separate provisioning and runtime verification.
+The patch seeds Gboard 18.8.3's `show_suggestion_strip`, `show_suggestions`, and `next_word_prediction` preferences to `true` once, without overwriting later user changes.
 
-## Local Model Host translation
+It also registers native Gboard d3 dictionary packs in the three parallel Delight resource catalogs:
+- Russian: `ru-ru`, `@raw/ru-ru_d3`, pack version `2026090309`.
+- Kazakh: `kk`, `@raw/kk_d3`, pack version `2026062501`.
 
-Bundle **0.1.21** contains the Local Model Host Binder client and the custom **AI Translate** toolbar action. It uses the selected text, verifies the installed Host's signing certificate, checks that the Host is enabled and its text model is ready, then requests translation over Binder. The keyboard shows a preview with **Apply** and **Cancel**; it does not send the text to Google or use an online fallback. The action is guarded against editor/selection changes before applying a result.
+The files are downloaded from Google's Gboard dictionary-pack CDN and checked against the compressed/decompressed MD5 values in the target Gboard 18.8.3 metadata. They are not AOSP BinaryDictionary v2 files. The clone's actual suggestion loading and next-word prediction still require device verification; dictionaries being present in the package does not prove runtime compatibility.
 
-Install Local Model Host (`app.johninnl.modelhost`) and download/enable a text model separately. The Host setup/download process is independent of Gboard. Once the Host and model are ready, the keyboard-side Binder inference does not need `INTERNET`. See the [Local Model Host developer setup](https://nl-morphe-patches-ed90fa.gitlab.io/en/developers/local-ai/install/) and [Gboard Local AI guide](https://nl-morphe-patches-ed90fa.gitlab.io/en/guides/local-ai/).
+## Local Model Host translation and speech
 
-**Important limitation:** the runtime is present and verified in the Morphe extension DEX, but it has not yet been applied to the original APK or exercised on a phone. The current action translates selected text, not a full Gboard-style source-composer workflow.
+The extension contains a Binder client for Local Model Host (`app.johninnl.modelhost`). AI Translate sends selected text through `TaskRequests.translate(text, language)`, displays a preview, and only inserts the result after **Apply**. There is no online translation fallback. A text model must be installed, enabled, and ready in Local Model Host.
+
+Voice typing uses Android `AudioRecord` and Local Model Host's `SpeechSession`. It requires microphone permission for the cloned keyboard and a compatible speech model selected and ready in Local Model Host. Speech model installation/download is done by the Host app, not by the keyboard.
+
+The 0.1.44 device report showed that neither tool was available. Source inspection found an invalid Apktool dummy drawable ID that aborted registration of the shared AI Access Point; the runtime now uses a system drawable instead. This is a source-level correction, not proof that translation or speech works on-device.
+
+See the [Local Model Host developer setup](https://nl-morphe-patches-ed90fa.gitlab.io/en/developers/local-ai/install/) and [Gboard Local AI guide](https://nl-morphe-patches-ed90fa.gitlab.io/en/guides/local-ai/).
 
 ## Build verification and limits
 
