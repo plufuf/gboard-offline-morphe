@@ -228,7 +228,7 @@ public final class GboardOfflineSpeechHost {
         @Override public void close() {
             if (closed) return;
             closed = true;
-            if (!completed.getCountIsZero()) cancel();
+            if (completed.getCount() != 0L) cancel();
             if (bound) {
                 try { context.unbindService(connection); }
                 catch (IllegalArgumentException ignored) {}
