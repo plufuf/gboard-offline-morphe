@@ -61,12 +61,12 @@ jobs:
           BUNDLE="${bundles[0]}"
           unzip -t "$BUNDLE"
           unzip -l "$BUNDLE" | tee bundle-contents.txt
-          unzip -l "$BUNDLE" | grep -E 'classes[0-9]*\.dex'
+          unzip -l "$BUNDLE" | grep -E 'classes[0-9]*\\.dex'
           unzip -p "$BUNDLE" META-INF/MANIFEST.MF | tee bundle-manifest.txt
           grep -F "Name: Gboard Offline" bundle-manifest.txt
           grep -F "Patcher-Version: 2.9.2" bundle-manifest.txt
 
-      - name: Verify Local Model Host runtime survived R8
+      - name: Verify Local Model Host runtime has collision-safe class names
         shell: bash
         run: |
           set -euo pipefail
@@ -78,6 +78,12 @@ jobs:
           grep -aF "Lapp/johninnl/modelhost/api/ModelHostClient;" runtime.dex
           grep -aF "AI Translate" runtime.dex
           grep -aF "translate" runtime.dex
+          # The extension is merged into an APK full of short obfuscated names.
+          # Any default-package class descriptor (for example La;) can collide.
+          if strings -n 2 runtime.dex | grep -E '^L[^/;]+;$'; then
+            echo "Unsafe unqualified class descriptor found in extension DEX."
+            exit 1
+          fi
 
       - name: Publish latest bundle and source index
         shell: bash
@@ -98,7 +104,7 @@ jobs:
                   "signature_download_url": "",
                   "version": os.environ["VERSION"]
               }, f, ensure_ascii=False, indent=2)
-              f.write("\n")
+              f.write("\\n")
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
