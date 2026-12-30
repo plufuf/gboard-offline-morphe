@@ -61,7 +61,7 @@ jobs:
           BUNDLE="${bundles[0]}"
           unzip -t "$BUNDLE"
           unzip -l "$BUNDLE" | tee bundle-contents.txt
-          unzip -l "$BUNDLE" | grep -E 'classes[0-9]*\\.dex'
+          unzip -l "$BUNDLE" | grep -E 'classes[0-9]*\.dex'
           unzip -p "$BUNDLE" META-INF/MANIFEST.MF | tee bundle-manifest.txt
           grep -F "Name: Gboard Offline" bundle-manifest.txt
           grep -F "Patcher-Version: 2.9.2" bundle-manifest.txt
@@ -104,7 +104,7 @@ jobs:
                   "signature_download_url": "",
                   "version": os.environ["VERSION"]
               }, f, ensure_ascii=False, indent=2)
-              f.write("\\n")
+              f.write("\n")
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
