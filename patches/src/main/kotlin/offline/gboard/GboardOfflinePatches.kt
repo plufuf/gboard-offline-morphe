@@ -484,7 +484,7 @@ private fun BytecodePatchContext.patchExpressionFooterTabs() {
     val method = owner.methods.singleOrNull {
         it.name == "a" &&
             it.returnType == "Lwyx;" &&
-            it.parameterTypes.map { parameter -> parameter.type } ==
+            it.parameterTypes.map { parameter -> parameter.toString() } ==
                 listOf("Landroid/view/inputmethod/EditorInfo;", "Z")
     } ?: error("Gboard 18.8.3 expression footer factory Lgzo;->a(EditorInfo,Z) was not found")
 
@@ -574,7 +574,7 @@ private fun BytecodePatchContext.patchAccessPointCatalog() {
     val method = owner.methods.singleOrNull {
         it.name == "m" &&
             it.returnType == "Lmwr;" &&
-            it.parameterTypes.map { parameter -> parameter.type } ==
+            it.parameterTypes.map { parameter -> parameter.toString() } ==
                 listOf(
                     "Landroid/content/Context;",
                     "Lnki;",
@@ -670,7 +670,7 @@ private fun MutableClass.addGboardOfflineHelper(
     check(methods.none {
         it.name == name &&
             it.returnType == returnType &&
-            it.parameterTypes.map { parameter -> parameter.type } == parameterTypes
+            it.parameterTypes.map { parameter -> parameter.toString() } == parameterTypes
     }) { "Gboard Offline helper collision: $type->$name" }
 
     val helper = ImmutableMethod(
