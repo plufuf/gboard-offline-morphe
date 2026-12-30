@@ -255,7 +255,7 @@ internal val gboardOfflineSuggestionDefaults = bytecodePatch(
                 invoke-virtual {v0, v1, v3}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
                 move-result-object v2
 
-                invoke-interface {v2}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences${';
+                invoke-interface {v2}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences${'$'}Editor
                 move-result-object v5
                 const/4 v4, 0x1
 
@@ -265,7 +265,7 @@ internal val gboardOfflineSuggestionDefaults = bytecodePatch(
                 invoke-interface {v2, v6}, Landroid/content/SharedPreferences;->contains(Ljava/lang/String;)Z
                 move-result v7
                 if-nez v7, :gboard_offline_suggestion_key_2
-                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences\$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences\$Editor;
+                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences${'$'}Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences${'$'}Editor;
                 move-result-object v5
 
                 :gboard_offline_suggestion_key_2
@@ -275,7 +275,7 @@ internal val gboardOfflineSuggestionDefaults = bytecodePatch(
                 invoke-interface {v2, v6}, Landroid/content/SharedPreferences;->contains(Ljava/lang/String;)Z
                 move-result v7
                 if-nez v7, :gboard_offline_suggestion_key_3
-                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences\$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences\$Editor;
+                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences${'$'}Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences${'$'}Editor;
                 move-result-object v5
 
                 :gboard_offline_suggestion_key_3
@@ -285,11 +285,11 @@ internal val gboardOfflineSuggestionDefaults = bytecodePatch(
                 invoke-interface {v2, v6}, Landroid/content/SharedPreferences;->contains(Ljava/lang/String;)Z
                 move-result v7
                 if-nez v7, :gboard_offline_suggestions_apply
-                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences\$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences\$Editor;
+                invoke-interface {v5, v6, v4}, Landroid/content/SharedPreferences${'$'}Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences${'$'}Editor;
                 move-result-object v5
 
                 :gboard_offline_suggestions_apply
-                invoke-interface {v5}, Landroid/content/SharedPreferences\$Editor;->apply()V
+                invoke-interface {v5}, Landroid/content/SharedPreferences${'$'}Editor;->apply()V
                 return-void
             """.trimIndent()
         )
