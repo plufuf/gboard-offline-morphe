@@ -18,6 +18,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import app.morphe.patcher.patch.resourcePatch
@@ -574,108 +575,66 @@ val disableGifsAndStickersKeepEmoji = bytecodePatch(
 }
 
 private fun BytecodePatchContext.patchExpressionKeyboardTypes() {
-    // In Gboard 18.8.3, Lgzo;->a(EditorInfo,Z) is ExpressionCorpusManager:
-    // it builds the enabled corpus list from Lgzm.a (enabled_expression_keyboard_types).
-    // It is not a footer-tab factory. Filter the source string before the corpus list is built.
-    val owner = mutableClassDefBy("Lgzo;")
-    val method = owner.methods.singleOrNull {
-        it.name == "a" &&
-            it.returnType == "Lwyx;" &&
-            it.parameterTypes.map { parameter -> parameter.toString() } ==
-                listOf("Landroid/view/inputmethod/EditorInfo;", "Z")
-    } ?: error("Gboard 18.8.3 expression corpus manager Lgzo;->a(EditorInfo,Z) was not found")
+    // Gboard 18.8.3 defines the expression corpus types in Lgzm.<clinit>:
+    // Lomk.e("enabled_expression_keyboard_types",
+    //        "smiley,gif_search_result,sticker_search_result,emoticon,rich_symbol").
+    // Change that default before the preference object is created. This avoids depending on
+    // the obfuscated parser/consumer call shape inside ExpressionCorpusManager.
+    val owner = mutableClassDefBy("Lgzm;")
+    val initializer = owner.methods.singleOrNull {
+        it.name == "<clinit>" && it.returnType == "V" && it.parameterTypes.isEmpty()
+    } ?: error("Gboard 18.8.3 expression corpus defaults Lgzm;-><clinit>()V were not found")
 
-    val implementation = method.implementation
-        ?: error("Expression corpus manager has no DEX implementation")
-    check(implementation.registerCount == 14) {
-        "Unexpected Gboard 18.8.3 expression corpus register layout: ${implementation.registerCount}"
-    }
-    val instructions = implementation.instructions
-    // Anchor on the exact consumer from the audited 18.8.3 smali body instead of
-    // searching for the generic Lomh.g()Object preference getter. That interface getter
-    // is shared by unrelated preferences and may not be unique in other APK builds.
-    val parseIndex = instructions.indices.singleOrNull { index ->
-        val reference = (instructions[index] as? ReferenceInstruction)?.reference as? MethodReference
-        instructions[index].opcode.name == "INVOKE_VIRTUAL" &&
-            reference != null &&
-            reference.definingClass == "Lwsg;" &&
-            reference.name == "j" &&
-            reference.parameterTypes.map { it.toString() } == listOf("Ljava/lang/CharSequence;") &&
-            reference.returnType == "Ljava/lang/Iterable;"
-    } ?: error("Expression corpus enabled-types parser Lwsg;->j(CharSequence)Iterable was not found uniquely")
+    val instructions = initializer.implementation?.instructions
+        ?: error("Expression corpus defaults initializer has no DEX implementation")
 
-    check(parseIndex >= 2) {
-        "Expression corpus enabled-types parser has no preceding cast result"
-    }
-    check(instructions[parseIndex - 1].opcode.name == "CHECK_CAST") {
-        "Expression corpus enabled-types parser input is not immediately cast to CharSequence"
-    }
-    check(instructions[parseIndex - 2].opcode.name == "MOVE_RESULT_OBJECT") {
-        "Expression corpus enabled-types parser input is not preceded by move-result-object"
-    }
-    val resultRegister = (instructions[parseIndex - 2] as? OneRegisterInstruction)?.registerA
-        ?: error("Expression corpus enabled-types result register is unavailable")
-    val castRegister = (instructions[parseIndex - 1] as? OneRegisterInstruction)?.registerA
-        ?: error("Expression corpus enabled-types cast register is unavailable")
-    val castType = ((instructions[parseIndex - 1] as? ReferenceInstruction)?.reference as? TypeReference)?.type
-    check(resultRegister == castRegister && castType == "Ljava/lang/CharSequence;") {
-        "Expression corpus enabled-types result does not match the expected CharSequence register"
+    fun stringAt(index: Int): String? {
+        if (index !in instructions.indices) return null
+        val opcode = instructions[index].opcode.name
+        if (opcode != "CONST_STRING" && opcode != "CONST_STRING_JUMBO") return null
+        val reference = (instructions[index] as? ReferenceInstruction)?.reference as? StringReference
+        return reference?.string
     }
 
-    owner.addGboardOfflineHelper(
-        name = "morpheOfflineFilterExpressionTypes",
-        parameterTypes = listOf("Ljava/lang/CharSequence;"),
-        returnType = "Ljava/lang/CharSequence;",
-        registerCount = 8,
-        body = """
-            new-instance v0, Ljava/util/ArrayList;
-            invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
-            if-eqz p0, :gboard_offline_expression_types_empty
-            invoke-virtual {p0}, Ljava/lang/Object;->toString()Ljava/lang/String;
-            move-result-object v1
-            const-string v6, ","
-            invoke-virtual {v1, v6}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
-            move-result-object v2
-            array-length v3, v2
-            const/4 v4, 0x0
+    val keyIndexes = instructions.indices.filter {
+        stringAt(it) == "enabled_expression_keyboard_types"
+    }
+    check(keyIndexes.size == 1) {
+        "Expected one enabled_expression_keyboard_types default in Lgzm;-><clinit>()V, found ${keyIndexes.size}"
+    }
 
-            :gboard_offline_expression_types_loop
-            if-ge v4, v3, :gboard_offline_expression_types_done
-            aget-object v5, v2, v4
-            const-string v6, "gif_search_result"
-            invoke-virtual {v6, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-            move-result v6
-            if-nez v6, :gboard_offline_expression_types_next
-            const-string v6, "sticker_search_result"
-            invoke-virtual {v6, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-            move-result v6
-            if-nez v6, :gboard_offline_expression_types_next
-            invoke-interface {v0, v5}, Ljava/util/Collection;->add(Ljava/lang/Object;)Z
-            move-result v6
+    val keyIndex = keyIndexes.single()
+    val defaultIndex = keyIndex + 1
+    check(stringAt(defaultIndex) ==
+        "smiley,gif_search_result,sticker_search_result,emoticon,rich_symbol") {
+        "Unexpected enabled_expression_keyboard_types default value in Gboard 18.8.3"
+    }
+    check(defaultIndex + 1 < instructions.size) {
+        "Expression corpus default factory call is missing"
+    }
 
-            :gboard_offline_expression_types_next
-            add-int/lit8 v4, v4, 0x1
-            goto :gboard_offline_expression_types_loop
+    val factoryReference =
+        (instructions[defaultIndex + 1] as? ReferenceInstruction)?.reference as? MethodReference
+    check(instructions[defaultIndex + 1].opcode.name == "INVOKE_STATIC" &&
+        factoryReference != null &&
+        factoryReference.definingClass == "Lomk;" &&
+        factoryReference.name == "e" &&
+        factoryReference.parameterTypes.map { it.toString() } ==
+            listOf("Ljava/lang/String;", "Ljava/lang/String;") &&
+        factoryReference.returnType == "Lomh;") {
+        "Expression corpus default is not passed to the expected Lomk.e(String,String) factory"
+    }
 
-            :gboard_offline_expression_types_done
-            const-string v6, ","
-            invoke-static {v6, v0}, Landroid/text/TextUtils;->join(Ljava/lang/CharSequence;Ljava/lang/Iterable;)Ljava/lang/String;
-            move-result-object v0
-            return-object v0
+    val defaultRegister = (instructions[defaultIndex] as? OneRegisterInstruction)?.registerA
+        ?: error("Expression corpus default string register is unavailable")
 
-            :gboard_offline_expression_types_empty
-            const-string v0, ""
-            return-object v0
-        """.trimIndent()
+    // Replace only the default corpus list. "smiley", "emoticon" and "rich_symbol" remain,
+    // preserving the ordinary Emoji tabs while omitting GIF and sticker search corpora.
+    initializer.addInstructions(
+        defaultIndex + 1,
+        "const-string v$defaultRegister, \"smiley,emoticon,rich_symbol\""
     )
-
-    method.addInstructions(
-        parseIndex,
-        """
-            invoke-static {v$resultRegister}, Lgzo;->morpheOfflineFilterExpressionTypes(Ljava/lang/CharSequence;)Ljava/lang/CharSequence;
-            move-result-object v$resultRegister
-        """.trimIndent()
-    )
+    println("[Gboard Offline] Expression corpus default filtered: retained smiley/emoticon/rich_symbol; removed GIF/sticker corpora.")
 }
 
 private fun BytecodePatchContext.patchAccessPointCatalog() {
