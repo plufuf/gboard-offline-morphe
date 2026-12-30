@@ -1,5 +1,6 @@
-# Gboard reaches this code through DEX-injected reflection, not ordinary Java calls.
-# Keep the entry point and SDK protocol classes from R8 shrinking/renaming.
+# Defensive keep rules only. Release minification is intentionally disabled in build.gradle.kts.
+# The extension DEX is merged into Gboard; global R8 synthetic names can collide with
+# Gboard's own obfuscated classes even when the primary runtime class is kept.
 -keep class offline.gboard.runtime.** { *; }
 -keep class app.johninnl.modelhost.api.** { *; }
 -keep interface app.johninnl.modelhost.api.** { *; }
