@@ -1005,8 +1005,12 @@ public final class GboardOfflineTranslateRuntime {
             return new PopupWindow(content);
         }
         View decor = window.getDecorView();
+        // This is an IME accessory, not a new editor. A focusable PopupWindow can steal
+        // focus from the client TextView and invalidate Gboard's current InputConnection,
+        // which made Translate disappear before the Local Model Host response arrived.
         PopupWindow panel = new PopupWindow(content,
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, true);
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, false);
+        panel.setFocusable(false);
         panel.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
         panel.setOutsideTouchable(true);
         panel.setTouchable(true);
