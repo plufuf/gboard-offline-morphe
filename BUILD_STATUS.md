@@ -1,22 +1,32 @@
 # Build status
 
-- [x] Identified the exact Gboard package/version/versionCode target.
-- [x] Added a separate-package Gboard Offline patch, GIF/sticker flag patch, and seven identified telemetry/diagnostic hooks.
-- [x] Cross-checked DEX descriptors against the corresponding public 18.8.3 release smali files; see `TARGET_AUDIT.md`.
-- [x] Compiled Kotlin source against the real Morphe Patcher API in GitHub Actions.
-- [x] Added the matching Morphe Smali revision to the compile classpath.
-- [x] Produced `Gboard-Offline-0.1.0.mpp` and verified that the CI artifact contains the compiled patch class.
-- [ ] Validate/apply the MPP against the exact original Gboard APK in Morphe.
-- [ ] Install and runtime-test the clone beside stock Gboard.
-- [ ] Port and test the local RU↔EN Local Model Host translation integration.
+## Done
 
-## Latest successful build
+- [x] Identified exact target package, version, version code and ABI.
+- [x] Created a separate-package Gboard Offline patch targeting `com.google.android.inputmethod.latin.offline`.
+- [x] Added GIF/sticker feature-flag override without removing emoji resources.
+- [x] Added targeted suppression for identified telemetry and diagnostic paths.
+- [x] Cross-checked target DEX descriptors against a matching public 18.8.3 arm64 smali tree.
+- [x] Compiled the Kotlin patch source with the official Morphe Gradle plugin.
+- [x] Built the Android Morphe bundle with DEX.
+- [x] Verified the main `.mpp` ZIP and its `classes.dex` entry.
+- [x] Published `Gboard-Offline.mpp`, `patches-bundle.json` and `patches-list.json` to the repository.
+- [x] Configured a GitHub Actions workflow to rebuild and publish the source bundle on source changes.
 
-- Workflow: [Build Gboard Offline Morphe bundle](https://github.com/plufuf/gboard-offline-morphe/actions/runs/52724068625)
-- Commit: `857b8e539167ad72a03cfe198ca430c5a1f664e4`
-- Artifact: `Gboard-Offline-MPP`
-- Artifact SHA-256: `5fd9512b227d2d102c9f7ae91534b8dc6f9630a94872aba1f4c5c58589eb432b`
-- Embedded MPP SHA-256: `212787920ebbde4dd6881acd740340897f6feedad5d3f95f3b2d8f9a554b9392`
-- Artifact expires: 2027-01-13.
+## Latest verified bundle
 
-The MPP is a Morphe patch bundle, not an APK. The previous original APK upload is not mounted in the current build session, so exact-APK patch validation and device testing remain pending.
+- Version: `0.1.7`
+- Morphe Patcher: `2.9.2`
+- CI: [successful build](https://github.com/plufuf/gboard-offline-morphe/actions/runs/52726475136)
+- MPP: [Gboard-Offline.mpp](https://github.com/plufuf/gboard-offline-morphe/blob/main/Gboard-Offline.mpp)
+- SHA-256: `e3143b22002b82e4dc8524b6c826b1e016a5636d8c603ee2816288da33f87a6b`
+
+## Still pending
+
+- [ ] Apply the bundle to the exact original Gboard APK in Morphe.
+- [ ] Verify the generated app installs alongside stock Gboard.
+- [ ] Runtime-test keyboard UI, typing, autocorrection, swipe, dictionaries, emoji and disabled GIF/sticker surfaces.
+- [ ] Verify the targeted telemetry/reporting changes on-device.
+- [ ] Implement local RU↔EN AI translation through Local Model Host.
+
+The MPP is not an APK. No patched APK has been generated or device-tested. The earlier uploaded APK is not mounted in the current build session and must be supplied again for the final patch-and-test stage.
