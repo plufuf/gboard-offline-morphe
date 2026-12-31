@@ -49,8 +49,10 @@ jobs:
           git -C "$SRC" checkout --detach FETCH_HEAD
           ACTUAL=$(git -C "$SRC" rev-parse HEAD)
           test "$ACTUAL" = "$UPSTREAM_SHA"
-          python3 -m py_compile fuf-build/apply_fuf_patch.py
+          python3 -m py_compile fuf-build/apply_fuf_patch.py fuf-build/apply_fuf_2_features.py fuf-build/check_fuf_source.py
           python3 fuf-build/apply_fuf_patch.py "$SRC"
+          python3 fuf-build/apply_fuf_2_features.py "$SRC"
+          python3 fuf-build/check_fuf_source.py "$SRC"
           echo "FUF_SOURCE_DIR=$SRC" >> "$GITHUB_ENV"
           grep -q 'applicationId '\''com.fuf.launcher'\''' "$SRC/app/build.gradle"
           if grep -q 'android.permission.INTERNET' "$SRC/app/src/main/AndroidManifest.xml"; then
@@ -114,12 +116,12 @@ jobs:
           APK="$FUF_SOURCE_DIR/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           mkdir -p "$RUNNER_TEMP/fuf-out"
-          cp "$APK" "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk"
+          cp "$APK" "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk"
           BT="$ANDROID_HOME/build-tools/35.0.0"
-          "$BT/apksigner" verify --verbose "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk"
-          "$BT/apksigner" verify --print-certs "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk" | tee "$RUNNER_TEMP/fuf-out/certificate.txt"
-          "$BT/aapt" dump badging "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk" | tee "$RUNNER_TEMP/fuf-out/badging.txt"
-          sha256sum "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk" | tee "$RUNNER_TEMP/fuf-out/apk.sha256"
+          "$BT/apksigner" verify --verbose "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk"
+          "$BT/apksigner" verify --print-certs "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk" | tee "$RUNNER_TEMP/fuf-out/certificate.txt"
+          "$BT/aapt" dump badging "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk" | tee "$RUNNER_TEMP/fuf-out/badging.txt"
+          sha256sum "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk" | tee "$RUNNER_TEMP/fuf-out/apk.sha256"
 
       - name: Android emulator smoke test
         uses: reactivecircus/android-emulator-runner@v2
@@ -132,7 +134,7 @@ jobs:
           script: |
             set -euo pipefail
             cd "$FUF_SOURCE_DIR"
-            bash tools/check.sh "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk"
+            bash tools/check.sh "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk"
 
       - name: Encrypt APK and signing backup for personal delivery
         shell: bash
@@ -143,10 +145,10 @@ jobs:
           mkdir -p "$ENC"
           AES_PASS=$(openssl rand -hex 32)
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 310000 \
-            -pass "pass:$AES_PASS" -in "$OUT/FUF-1.2.0.apk" -out "$ENC/FUF-1.2.0.apk.enc"
+            -pass "pass:$AES_PASS" -in "$OUT/FUF-2.0.0.apk" -out "$ENC/FUF-2.0.0.apk.enc"
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 310000 \
             -pass "pass:$AES_PASS" -in "$FUF_KEYSTORE_PATH" -out "$ENC/FUF-signing.jks.enc"
-          printf 'alias=fuf\npassword=%s\npackage=com.fuf.launcher\nversion=1.2.0\n' "$FUF_SIGNING_PASSWORD" > "$ENC/FUF-signing.txt"
+          printf 'alias=fuf\npassword=%s\npackage=com.fuf.launcher\nversion=2.0.0\n' "$FUF_SIGNING_PASSWORD" > "$ENC/FUF-signing.txt"
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 310000 \
             -pass "pass:$AES_PASS" -in "$ENC/FUF-signing.txt" -out "$ENC/FUF-signing.txt.enc"
           printf '%s' "$AES_PASS" | openssl pkeyutl -encrypt -pubin \
@@ -156,12 +158,12 @@ jobs:
           {
             echo "upstream_commit=$UPSTREAM_SHA"
             echo "application_id=com.fuf.launcher"
-            echo "version=1.2.0"
+            echo "version=2.0.0"
             cat "$OUT/apk.sha256"
             grep 'SHA-256 digest:' "$OUT/certificate.txt" | head -1
           } > "$ENC/metadata.txt"
           (cd "$ENC" && zip -q "$OUT/FUF-personal-build-encrypted.zip" \
-            FUF-1.2.0.apk.enc FUF-signing.jks.enc FUF-signing.txt.enc aes-key.enc metadata.txt)
+            FUF-2.0.0.apk.enc FUF-signing.jks.enc FUF-signing.txt.enc aes-key.enc metadata.txt)
           sha256sum "$OUT/FUF-personal-build-encrypted.zip"
 
       - name: Upload encrypted personal build
