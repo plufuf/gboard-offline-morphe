@@ -36,3 +36,5 @@ The first personal release generates a dedicated FUF signing key and includes an
 ## Provenance and distribution
 
 The upstream revision used for this build did not contain a root LICENSE file. Public visibility alone does not grant permission to redistribute derived source or APKs. Preserve third-party notices and do not publish a derived build until the upstream rights holder's permission is confirmed.
+
+Delivery smoke-test profile: `QUICK=true` exercises first launch, settings navigation and icon-shape previews on Android 15. The full upstream UI suite remains available separately for extended validation.
