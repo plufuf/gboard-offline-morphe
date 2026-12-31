@@ -127,7 +127,6 @@ jobs:
       - name: Encrypt APK and signing backup for personal delivery
         id: encrypt_delivery
         if: ${{ always() && steps.release_apk.outcome == 'success' }}
-        env:
         shell: bash
         run: |
           set -euo pipefail
