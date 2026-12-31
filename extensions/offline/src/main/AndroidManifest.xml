@@ -1,6 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <queries>
-        <package android:name="app.johninnl.modelhost" />
-        <package android:name="com.leanbitlab.leantype.voice.offline.debug" />
-    </queries>
-</manifest>
