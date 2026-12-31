@@ -1,0 +1,166 @@
+name: FUF personal APK build
+
+on:
+  push:
+    branches:
+      - fuf-launcher-build
+    paths:
+      - "fuf-build/**"
+      - ".github/workflows/fuf-personal-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      UPSTREAM_REPO: https://github.com/zatsm1ka/LauncherYou.git
+      UPSTREAM_SHA: 560d04f59b9f88c92278d3ac0fdd6d6888b42802
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Fetch the exact upstream source and apply FUF changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/LauncherYou"
+          git init "$SRC"
+          git -C "$SRC" remote add origin "$UPSTREAM_REPO"
+          git -C "$SRC" fetch --depth=1 origin "$UPSTREAM_SHA"
+          git -C "$SRC" checkout --detach FETCH_HEAD
+          ACTUAL=$(git -C "$SRC" rev-parse HEAD)
+          test "$ACTUAL" = "$UPSTREAM_SHA"
+          python3 -m py_compile fuf-build/apply_fuf_patch.py
+          python3 fuf-build/apply_fuf_patch.py "$SRC"
+          echo "FUF_SOURCE_DIR=$SRC" >> "$GITHUB_ENV"
+          grep -q 'applicationId '\''com.fuf.launcher'\''' "$SRC/app/build.gradle"
+          if grep -q 'android.permission.INTERNET' "$SRC/app/src/main/AndroidManifest.xml"; then
+            echo "::error::FUF must not request INTERNET"; exit 1;
+          fi
+          ! grep -R -E 't\.me/zatsm1kachannel|github\.com/zatsm1ka|com\.zatsm1ka\.widgetsyou' "$SRC/app/src/main"
+
+      - name: Run grid and search unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$FUF_SOURCE_DIR"
+          J=app/src/main/java/com/fuf/launcher
+          mkdir -p "$RUNNER_TEMP/fuf-grid"
+          javac -d "$RUNNER_TEMP/fuf-grid" \
+            "$J/Item.java" "$J/Grid.java" "$J/Search.java" "$J/Calc.java" \
+            "$J/Spring.java" "$J/Groups.java" "$J/Shelf.java" \
+            tools/stub/android/view/Choreographer.java tools/GridTest.java
+          java -cp "$RUNNER_TEMP/fuf-grid" com.fuf.launcher.GridTest
+
+      - name: Prepare the dedicated FUF signing key
+        shell: bash
+        env:
+          EXISTING_FUF_KEYSTORE: \${{ secrets.FUF_SIGN_KEYSTORE }}
+          EXISTING_FUF_PASSWORD: \${{ secrets.FUF_SIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEY="$RUNNER_TEMP/fuf.jks"
+          if [[ -n "$EXISTING_FUF_KEYSTORE" && -n "$EXISTING_FUF_PASSWORD" ]]; then
+            printf '%s' "$EXISTING_FUF_KEYSTORE" | base64 -d > "$KEY"
+            PASS="$EXISTING_FUF_PASSWORD"
+            keytool -list -keystore "$KEY" -storepass "$PASS" -alias fuf >/dev/null
+          else
+            PASS=$(openssl rand -hex 24)
+            keytool -genkeypair -noprompt -keystore "$KEY" -storetype JKS \
+              -storepass "$PASS" -keypass "$PASS" -alias fuf \
+              -keyalg RSA -keysize 3072 -validity 10000 \
+              -dname "CN=FUF Personal Launcher"
+          fi
+          KEY_B64=$(base64 -w0 "$KEY")
+          {
+            echo "SIGN_KEYSTORE=$KEY_B64"
+            echo "SIGN_PASSWORD=$PASS"
+            echo "FUF_SIGNING_PASSWORD=$PASS"
+            echo "FUF_KEYSTORE_PATH=$KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Build FUF Release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$FUF_SOURCE_DIR"
+          gradle --no-daemon :app:assembleRelease
+          APK="$FUF_SOURCE_DIR/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          mkdir -p "$RUNNER_TEMP/fuf-out"
+          cp "$APK" "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk"
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/apksigner" verify --verbose "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk"
+          "$BT/apksigner" verify --print-certs "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk" | tee "$RUNNER_TEMP/fuf-out/certificate.txt"
+          "$BT/aapt" dump badging "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk" | tee "$RUNNER_TEMP/fuf-out/badging.txt"
+          sha256sum "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk" | tee "$RUNNER_TEMP/fuf-out/apk.sha256"
+
+      - name: Android emulator smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_4
+          ram-size: 3072M
+          disk-size: 5000M
+          script: |
+            set -euo pipefail
+            cd "$FUF_SOURCE_DIR"
+            bash tools/check.sh "$RUNNER_TEMP/fuf-out/FUF-1.2.0.apk"
+
+      - name: Encrypt APK and signing backup for personal delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/fuf-out"
+          ENC="$RUNNER_TEMP/fuf-encrypted"
+          mkdir -p "$ENC"
+          AES_PASS=$(openssl rand -hex 32)
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 310000 \
+            -pass "pass:$AES_PASS" -in "$OUT/FUF-1.2.0.apk" -out "$ENC/FUF-1.2.0.apk.enc"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 310000 \
+            -pass "pass:$AES_PASS" -in "$FUF_KEYSTORE_PATH" -out "$ENC/FUF-signing.jks.enc"
+          printf 'alias=fuf\npassword=%s\npackage=com.fuf.launcher\nversion=1.2.0\n' "$FUF_SIGNING_PASSWORD" > "$ENC/FUF-signing.txt"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 310000 \
+            -pass "pass:$AES_PASS" -in "$ENC/FUF-signing.txt" -out "$ENC/FUF-signing.txt.enc"
+          printf '%s' "$AES_PASS" | openssl pkeyutl -encrypt -pubin \
+            -inkey "$GITHUB_WORKSPACE/fuf-build/FUF_DELIVERY_PUBLIC_KEY.pem" \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+            -out "$ENC/aes-key.enc"
+          {
+            echo "upstream_commit=$UPSTREAM_SHA"
+            echo "application_id=com.fuf.launcher"
+            echo "version=1.2.0"
+            cat "$OUT/apk.sha256"
+            grep 'SHA-256 digest:' "$OUT/certificate.txt" | head -1
+          } > "$ENC/metadata.txt"
+          (cd "$ENC" && zip -q "$OUT/FUF-personal-build-encrypted.zip" \
+            FUF-1.2.0.apk.enc FUF-signing.jks.enc FUF-signing.txt.enc aes-key.enc metadata.txt)
+          sha256sum "$OUT/FUF-personal-build-encrypted.zip"
+
+      - name: Upload encrypted personal build
+        uses: actions/upload-artifact@v4
+        with:
+          name: FUF-personal-build-encrypted
+          path: \${{ runner.temp }}/fuf-out/FUF-personal-build-encrypted.zip
+          if-no-files-found: error
+          retention-days: 7
