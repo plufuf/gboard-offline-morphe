@@ -112,7 +112,7 @@ def main(root: Path) -> None:
     s += (
         "\n## FUF 2.0 reliability changes\n\n"
         "- Layout files now carry a versioned FUF 2 header. FUF 1 and legacy "
-        "LauncherYou 1 layouts remain readable.\\n"
+        "LauncherYou 1 layouts remain readable.\n"
         "- Imported and saved preset files and their previews are written atomically "
         "so an interrupted write does not replace a good file with a partial one.\n"
         "- Oversized or unrecognised layout data is rejected instead of being "
