@@ -108,6 +108,7 @@ jobs:
           python3 tools/signing.py
 
       - name: Build FUF Release APK
+        id: release_apk
         shell: bash
         run: |
           set -euo pipefail
@@ -124,6 +125,7 @@ jobs:
           sha256sum "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk" | tee "$RUNNER_TEMP/fuf-out/apk.sha256"
 
       - name: Android emulator smoke test
+        id: emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -139,6 +141,10 @@ jobs:
             QUICK=true bash tools/check.sh "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk"
 
       - name: Encrypt APK and signing backup for personal delivery
+        id: encrypt_delivery
+        if: ${{ always() && steps.release_apk.outcome == 'success' }}
+        env:
+          SMOKE_TEST_OUTCOME: ${{ steps.emulator.outcome }}
         shell: bash
         run: |
           set -euo pipefail
@@ -161,6 +167,7 @@ jobs:
             echo "upstream_commit=$UPSTREAM_SHA"
             echo "application_id=com.fuf.launcher"
             echo "version=2.0.0"
+            echo "emulator_smoke_test=$SMOKE_TEST_OUTCOME"
             cat "$OUT/apk.sha256"
             grep 'SHA-256 digest:' "$OUT/certificate.txt" | head -1
           } > "$ENC/metadata.txt"
@@ -169,6 +176,7 @@ jobs:
           sha256sum "$OUT/FUF-personal-build-encrypted.zip"
 
       - name: Upload encrypted personal build
+        if: ${{ always() && steps.encrypt_delivery.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: FUF-personal-build-encrypted
