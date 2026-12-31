@@ -1,102 +1,69 @@
-# FUF Launcher — дорожная карта до 2.0
+# FUF Launcher — roadmap and 2.0 status
 
-## Правила проекта
+## Project rules
 
-- Никакой рекламы, аналитики, трекеров, облачной синхронизации и обязательного интернета.
-- Не ломать существующие папки, виджеты, сетку, жесты и пресеты ради косметических изменений.
-- Каждое изменение сопровождается тестом и сравнением поведения на устройстве.
-- Оригинальный пакет не затрагивается: FUF использует com.fuf.launcher.
-- Не скрывать происхождение и лицензии компонентов. Не распространять производную сборку, пока не подтверждены права на распространение исходной основы.
+- No ads, analytics, tracking, mandatory internet, or cloud account.
+- Preserve layouts, folders, widgets, icon packs and accessibility behavior.
+- Keep the original app untouched: FUF uses com.fuf.launcher.
+- Retain accurate upstream provenance and third-party notices.
+- Do not call an APK released until build, signing and emulator checks are complete.
 
-## 1.2.0 — самостоятельная редакция FUF
+## Completed in FUF 1.2 baseline
 
-- FUF-имя, собственный пакет и адаптивная иконка.
-- Отдельная подпись с alias fuf.
-- Удаление ссылок автора из интерфейса и рекламной карточки WidgetsYou.
-- Нейтральная сортировка системных виджетов.
-- Локальная диагностика без отправки данных.
-- Сохранение офлайн-режима и сторонних уведомлений.
-- Чтение старых экспортированных пресетов LauncherYou.
-- Проверка сетки/поиска, сборка Release, подпись APK и эмуляторный smoke-test.
+- FUF app name, package namespace and application ID.
+- FUF adaptive foreground and monochrome icon.
+- Removed creator byline, GitHub/Telegram links and Telegram bug-report redirect.
+- Removed the special WidgetsYou priority and promotional card; widgets are ordered neutrally.
+- Preserved offline manifest without INTERNET permission.
+- Independent signing alias fuf.
+- Legacy LauncherYou preset-file import retained.
 
-## 1.2.1 — данные и восстановление
+## Implemented for FUF 2.0.0
 
-- Добавить schemaVersion для layout, настроек и пресетов.
-- Мигрировать форматы без сброса раскладки.
-- Проверить атомарную запись layout при kill процесса и заполнении диска.
-- Добавить тесты повреждённого, обрезанного и слишком большого файла пресета.
-- Проверить восстановление виджетов после перезагрузки, обновления провайдера, отмены конфигурации и смерти процесса.
-- Освобождать потерянные appWidgetId без удаления исправных виджетов.
-- Тестировать личный и рабочий профиль Android, скрытые приложения и дубликаты launcher-activity.
+- Layout writer moved to an explicit FUF 2 schema header.
+- Layout reader accepts FUF 2, FUF 1 and legacy LauncherYou 1 files.
+- Layout reader rejects oversized (>2 MiB) and unknown-version data rather than parsing arbitrary content as a valid home screen.
+- Preset text and preview images are written through Android AtomicFile, preventing interrupted writes from replacing a good file with a partial one.
+- A static CI audit checks package identity, no INTERNET permission, retained legacy migrations, atomic writes, absence of creator promotions, Accessibility content-retrieval setting, and XML well-formedness.
+- Existing grid/search tests remain part of the build.
+- Release CI builds a signed APK and runs the upstream UI automation scenario on Android 15 emulator.
 
-Критерий: раскладка, папки, скрытые приложения и пользовательские пресеты сохраняются при обновлении и перезапуске.
+## Validation still required on the target device
 
-## 1.3.0 — производительность
+These are not claimed as passed by an emulator build:
 
-- Зафиксировать базовые замеры холодного старта, первого кадра, открытия меню, поиска и запуска приложения.
-- Измерить PSS, CPU в простое, janky frames и число перерисовок.
-- Проверить кэш иконок на рост памяти и повторное декодирование.
-- Проверить onTrimMemory и безопасное освобождение неиспользуемых bitmap.
-- Избежать полного пересканирования списка приложений при изменении одного пакета.
-- Оптимизировать DrawerView только по результатам профилирования.
-- Проверить отсутствие утечек Activity и лишних HandlerThread.
+1. POCO/Xiaomi HyperOS: real edge gestures, keyboard interaction, navigation buttons, app switching and restart persistence.
+2. Widget recovery after provider update/removal, process death and reboot.
+3. Memory/CPU profiling after long idle, repeated drawer openings and icon-pack switching.
+4. Accessibility/TalkBack and large-font visual checks.
+5. Install beside original LauncherYou, set FUF as Home, and confirm both can be switched back.
+6. Confirm the same FUF signing key is backed up and configured for future CI updates.
 
-Критерий: память не растёт от многократного открытия меню, CPU в простое близок к нулю, прокрутка не ухудшается относительно 1.2.0.
+## Next development cycle after 2.0
 
-## 1.4.0 — удобство
+### 2.1 — recovery and diagnostics
+- Add an explicit layout backup before migrating an unknown/corrupt header.
+- Automated persistence tests for folders, hidden apps and layout after process death.
+- Test widget ID cleanup and restore on provider replacement.
+- A local diagnostic export, initiated only by the user.
 
-- Поиск по настройкам на естественном языке и по ключевым словам.
-- Предпросмотр сетки до применения.
-- Сброс только выбранной настройки.
-- Первый запуск с понятными объяснениями системных разрешений.
-- Улучшение TalkBack, контрастности, масштаба шрифта, зон нажатия и альбомной ориентации.
-- Фильтры меню приложений и массовые операции с ярлыками.
-- Понятное состояние при пустом списке виджетов и отсутствии файлового менеджера.
+### 2.2 — measured performance
+- Capture cold-start, first-frame, drawer-open and search timing.
+- Measure PSS, idle CPU, bitmap cache size and janky frames on a low-memory device.
+- Add safe icon-cache trimming and remove redundant work only when profiling identifies it.
 
-Критерий: основные настройки находятся за несколько действий, интерфейс читается при увеличенном шрифте и работает с экранным диктором.
+### 2.3 — HyperOS hardening
+- Independent calibration for left/right/bottom gesture strips.
+- Detect service loss after reboot and provide accurate recovery instructions.
+- Verify gesture zones never interfere with the keyboard, system dialogs or immersive apps.
 
-## 1.5.0 — Xiaomi / POCO / HyperOS
+### 3.0 — architecture
+- Split HomeView into rendering, drag controller, gesture controller and page controller.
+- Split SettingsActivity into smaller pages.
+- Separate Store into app repository, icon cache and layout persistence.
+- Typed preferences and explicit migrations.
+- Reproducible release manifest with APK SHA-256, signing-certificate fingerprint, source revision and test report.
 
-- Независимые настройки левой, правой и нижней зон жестов.
-- Визуальная калибровка ширины зон и тест «Назад / Домой / Недавние».
-- Не перехватывать клавиатуру, системные диалоги и критические полноэкранные касания.
-- Оставить canRetrieveWindowContent=false; не запрашивать чтение содержимого окон.
-- После перезагрузки проверять доступность службы и показывать конкретную подсказку, если HyperOS её завершила.
-- Проверить автозапуск, ограничения батареи и режим энергосбережения.
-- Не предлагать скрывать системные кнопки до проверки всех альтернативных жестов.
+## Meaning of 2.0
 
-Критерий: тесты на реальном POCO/Xiaomi проходят в режимах жестов и трёх кнопок, с клавиатурой, игрой, видео, блокировкой и после перезагрузки.
-
-## 1.6.0 — функциональность
-
-- Локальные профили раскладки: дом, работа, минимализм.
-- Полный экспорт/импорт профиля с предпросмотром и откатом.
-- Более гибкие папки и док.
-- Улучшенная обработка icon pack и отсутствующих иконок.
-- Отдельная проверка Android Private Space и дополнительных профилей до включения поддержки.
-- Дополнительные виджеты по-прежнему предоставляются Android-приложениями; FUF не проксирует их сетевой трафик.
-
-## 2.0.0 — архитектура и качество релиза
-
-- Разделить HomeView на отрисовку, управление перетаскиванием, жесты и контроллер страниц.
-- Разделить SettingsActivity на независимые страницы.
-- Разделить Store на репозиторий приложений, кэш иконок и хранилище раскладки.
-- Ввести типизированную модель настроек и миграций.
-- Добавить экспорт диагностического отчёта только по явному нажатию.
-- Автоматически проверять манифест на INTERNET, рекламные SDK и ненужные exported-компоненты.
-- Публиковать APK, SHA-256 APK, отпечаток сертификата подписи, commit SHA и отчёт тестов.
-- Проверять API 26, 29, 33, 35 и актуальную версию Android, затем вручную проверять HyperOS.
-
-## Релизные ворота
-
-Релиз 2.0 нельзя объявлять готовым, пока не пройдены:
-1. Чистая установка и обновление поверх предыдущего FUF.
-2. Перезапуск и принудительное завершение процесса с проверкой раскладки.
-3. Добавление, изменение размера, восстановление и удаление виджетов.
-4. Импорт старого пресета LauncherYou и экспорт нового FUF.
-5. Проверка жестов на HyperOS с клавиатурой и полноэкранными приложениями.
-6. Профилирование памяти и CPU в простое.
-7. Проверка отсутствия разрешения INTERNET и рекламной/аналитической инфраструктуры.
-8. Подтверждение стабильности ключа подписи и резервная копия keystore.
-
-Версия 2.0 должна означать проверенную надёжность и архитектуру, а не просто изменённую строку versionName.
+FUF 2.0 is the first reliability-focused FUF release: separate identity, offline checks, explicit layout migration and atomic preset persistence. It is not a claim that HyperOS physical-device testing or long-duration performance profiling has already passed.
