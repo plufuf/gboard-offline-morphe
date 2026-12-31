@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply FUF 2.0 reliability improvements after apply_fuf_patch.py."""
 from pathlib import Path
+import re
 import sys
 
 def exact(text: str, old: str, new: str, label: str) -> str:
@@ -119,6 +120,21 @@ def main(root: Path) -> None:
         "silently interpreted as an empty home screen.\n"
     )
     readme.write_text(s, encoding="utf-8")
+
+    # Replace the upstream 1.1 release notes shown in the About screen.
+    notes = {
+        "values": "FUF 2.0: versioned layouts with legacy import; crash-safe preset and preview writes; neutral widget selection; separate FUF identity; no ads or internet permission.",
+        "values-ru": "FUF 2.0: версионированная раскладка с импортом старых файлов; защищённое сохранение пресетов и превью; нейтральный список виджетов; отдельное имя FUF; без рекламы и доступа к интернету.",
+        "values-uk": "FUF 2.0: версійована розкладка з імпортом старих файлів; захищене збереження пресетів і прев’ю; нейтральний список віджетів; окрема назва FUF; без реклами й доступу до інтернету."
+    }
+    for folder, value in notes.items():
+        strings = root / "app/src/main/res" / folder / "strings.xml"
+        content = strings.read_text(encoding="utf-8")
+        pattern = re.compile(r'(<string\\b(?=[^>]*\\bname="news_11")[^>]*>).*?(</string>)', re.S)
+        content, count = pattern.subn(lambda m: m.group(1) + value.replace("&", "&amp;").replace("<", "&lt;") + m.group(2), content, count=1)
+        if count != 1:
+            raise SystemExit("Could not replace FUF 2.0 release notes in " + str(strings))
+        strings.write_text(content, encoding="utf-8")
 
     print("FUF 2.0 reliability patch: PASS")
 
