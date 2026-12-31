@@ -67,3 +67,5 @@ These are not claimed as passed by an emulator build:
 ## Meaning of 2.0
 
 FUF 2.0 is the first reliability-focused FUF release: separate identity, offline checks, explicit layout migration and atomic preset persistence. It is not a claim that HyperOS physical-device testing or long-duration performance profiling has already passed.
+
+FUF 2.0 additional recovery safeguard: unsupported or oversized stored layouts are copied atomically to `layout-recovery-*.txt` before default seeding can occur.
