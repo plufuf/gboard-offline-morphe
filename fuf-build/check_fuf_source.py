@@ -21,6 +21,7 @@ def main(root):
     require("android.permission.INTERNET" not in manifest, "INTERNET permission found")
     require('new StringBuilder("FUF 2\\n")' in store, "versioned layout writer is missing")
     require('"LauncherYou 1"' in store, "legacy layout migration is missing")
+    require("preserveUnknownLayout" in store and "layout-recovery-" in store, "unsupported layout recovery backup is missing")
     require("AtomicFile" in preset and "writeAtomically" in preset, "atomic preset writer is missing")
     require("LauncherYou preset 1" in preset, "legacy preset importer is missing")
     require("com.zatsm1ka.widgetsyou" not in widgets and "t.me/" not in widgets, "creator widget promotion remains")
