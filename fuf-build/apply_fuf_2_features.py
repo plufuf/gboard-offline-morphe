@@ -49,6 +49,53 @@ def main(root: Path) -> None:
     }
 """
     s = exact(s, old_read, new_read, "versioned layout reader")
+    # Back up unsupported or oversized layout files before the launcher can seed a fresh layout.
+    old_constructor = """        try {
+            items.addAll(read(new String(layout.readFully(), "UTF-8")));
+        } catch (java.io.IOException e) {
+            // the first start: the layout is made when the apps are known
+        }
+"""
+    new_constructor = """        try {
+            byte[] raw = layout.readFully();
+            String saved = new String(raw, "UTF-8");
+            int end = saved.indexOf('\\n');
+            String header = end < 0 ? "" : saved.substring(0, end).trim();
+            boolean supported = saved.length() <= 2 * 1024 * 1024 &&
+                    (header.equals("FUF 2") || header.equals("FUF 1") || header.equals("LauncherYou 1"));
+            if (supported) {
+                items.addAll(read(saved));
+            } else {
+                preserveUnknownLayout(raw);
+                Log.w("FUF", "Unsupported layout preserved for recovery: " + header);
+            }
+        } catch (java.io.IOException e) {
+            Log.i("FUF", "No saved layout or recovery copy could not be read", e);
+        }
+"""
+    s = exact(s, old_constructor, new_constructor, "preserve unsupported saved layout")
+
+    method_anchor = """    private Store(Context c) {
+"""
+    recovery_method = """    /** Preserve an unsupported layout before any default layout can overwrite it. */
+    private void preserveUnknownLayout(byte[] raw) throws java.io.IOException {
+        File target = new File(c.getFilesDir(), "layout-recovery-" + System.currentTimeMillis() + ".txt");
+        AtomicFile backup = new AtomicFile(target);
+        FileOutputStream out = null;
+        try {
+            out = backup.startWrite();
+            out.write(raw);
+            backup.finishWrite(out);
+        } catch (java.io.IOException e) {
+            if (out != null) backup.failWrite(out);
+            throw e;
+        }
+    }
+
+    private Store(Context c) {
+"""
+    s = exact(s, method_anchor, recovery_method, "recovery backup method insertion")
+
     store.write_text(s, encoding="utf-8")
 
     preset = java / "Preset.java"
