@@ -130,7 +130,7 @@ def main(root: Path) -> None:
     for folder, value in notes.items():
         strings = root / "app/src/main/res" / folder / "strings.xml"
         content = strings.read_text(encoding="utf-8")
-        pattern = re.compile(r'(<string\\b(?=[^>]*\\bname="news_11")[^>]*>).*?(</string>)', re.S)
+        pattern = re.compile(r'(<string\b(?=[^>]*\bname="news_11")[^>]*>).*?(</string>)', re.S)
         content, count = pattern.subn(lambda m: m.group(1) + value.replace("&", "&amp;").replace("<", "&lt;") + m.group(2), content, count=1)
         if count != 1:
             raise SystemExit("Could not replace FUF 2.0 release notes in " + str(strings))
