@@ -74,8 +74,8 @@ jobs:
       - name: Prepare the dedicated FUF signing key
         shell: bash
         env:
-          EXISTING_FUF_KEYSTORE: \${{ secrets.FUF_SIGN_KEYSTORE }}
-          EXISTING_FUF_PASSWORD: \${{ secrets.FUF_SIGN_PASSWORD }}
+          EXISTING_FUF_KEYSTORE: ${{ secrets.FUF_SIGN_KEYSTORE }}
+          EXISTING_FUF_PASSWORD: ${{ secrets.FUF_SIGN_PASSWORD }}
         run: |
           set -euo pipefail
           KEY="$RUNNER_TEMP/fuf.jks"
@@ -97,6 +97,13 @@ jobs:
             echo "FUF_SIGNING_PASSWORD=$PASS"
             echo "FUF_KEYSTORE_PATH=$KEY"
           } >> "$GITHUB_ENV"
+
+      - name: Configure Gradle to use the FUF signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$FUF_SOURCE_DIR"
+          python3 tools/signing.py
 
       - name: Build FUF Release APK
         shell: bash
@@ -161,6 +168,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FUF-personal-build-encrypted
-          path: \${{ runner.temp }}/fuf-out/FUF-personal-build-encrypted.zip
+          path: ${{ runner.temp }}/fuf-out/FUF-personal-build-encrypted.zip
           if-no-files-found: error
           retention-days: 7
