@@ -14,3 +14,5 @@ published as a GitHub artifact.
 The upstream repository revision did not contain a root LICENSE file. This is
 a personal build workflow, not permission to redistribute the resulting app.
 Keep the upstream NOTICE and third-party license files.
+
+Build pipeline commit: `fuf-launcher-build`. Artifacts are encrypted before upload.
