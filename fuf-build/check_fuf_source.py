@@ -26,7 +26,8 @@ def main(root):
     require("com.zatsm1ka.widgetsyou" not in widgets and "t.me/" not in widgets, "creator widget promotion remains")
     require("t.me/zatsm1kachannel" not in settings and "github.com/zatsm1ka" not in settings, "creator links remain")
     require(", by zatsm1ka" not in settings, "creator byline remains")
-    require('canRetrieveWindowContent="false"' in manifest, "Accessibility content retrieval must stay disabled")
+    xml_text = "\\n".join(p.read_text(encoding="utf-8") for p in (root / "app/src/main/res").rglob("*.xml"))
+    require('canRetrieveWindowContent="false"' in xml_text, "Accessibility content retrieval must stay disabled")
 
     forbidden = ("com.zatsm1ka.launcheryou", "com.zatsm1ka.widgetsyou",
                  "t.me/zatsm1kachannel", "github.com/zatsm1ka")
