@@ -22,6 +22,8 @@ def set_string(path, name, value):
     pattern = re.compile(r'(<string\b(?=[^>]*\bname="' + re.escape(name) + r'")[^>]*>).*?(</string>)', re.S)
     s, n = pattern.subn(lambda m: m.group(1) + value.replace("&", "&amp;").replace("<", "&lt;") + m.group(2), s, count=1)
     if n != 1:
+        if name == "app_name":
+            return  # Locales may intentionally inherit the default application label.
         raise SystemExit("Could not update " + name + " in " + str(p))
     p.write_text(s, encoding="utf-8")
 
