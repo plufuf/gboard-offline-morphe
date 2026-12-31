@@ -16,3 +16,5 @@ a personal build workflow, not permission to redistribute the resulting app.
 Keep the upstream NOTICE and third-party license files.
 
 Build pipeline commit: `fuf-launcher-build`. Artifacts are encrypted before upload.
+
+Build script locale inheritance fix applied.
