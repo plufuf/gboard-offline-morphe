@@ -31,8 +31,8 @@ def main(root: Path) -> None:
     new_read = """    static List<Item> read(String text) {
         List<Item> out = new ArrayList<>();
         if (text == null || text.length() > 2 * 1024 * 1024) return out;
-        String normalized = text.replace("\\\\r", "");
-        int end = normalized.indexOf('\\\\n');
+        String normalized = text.replace("\\r", "");
+        int end = normalized.indexOf('\\n');
         if (end < 0) return out;
         String header = normalized.substring(0, end).trim();
         // FUF 2 is current. FUF 1 and LauncherYou 1 remain readable for migrations.
@@ -40,7 +40,7 @@ def main(root: Path) -> None:
             Log.w("FUF", "Unsupported layout version; leaving it untouched: " + header);
             return out;
         }
-        for (String line : normalized.substring(end + 1).split("\\\\n")) {
+        for (String line : normalized.substring(end + 1).split("\\n")) {
             Item i = Item.read(line);
             if (i != null && out.size() < 600) out.add(i);
         }
@@ -52,8 +52,8 @@ def main(root: Path) -> None:
 
     preset = java / "Preset.java"
     s = preset.read_text(encoding="utf-8")
-    s = exact(s, "import android.util.Log;\\n",
-              "import android.util.Log;\\nimport android.util.AtomicFile;\\n",
+    s = exact(s, "import android.util.Log;\n",
+              "import android.util.Log;\nimport android.util.AtomicFile;\n",
               "atomic preset import")
     old_keep = """    void keep(Context c, Bitmap picture) throws IOException {
         dir(c).mkdirs();
@@ -110,13 +110,13 @@ def main(root: Path) -> None:
     s = readme.read_text(encoding="utf-8")
     s = s.replace("FUF Launcher 1.2.0", "FUF Launcher 2.0.0")
     s += (
-        "\\n## FUF 2.0 reliability changes\\n\\n"
+        "\n## FUF 2.0 reliability changes\n\n"
         "- Layout files now carry a versioned FUF 2 header. FUF 1 and legacy "
         "LauncherYou 1 layouts remain readable.\\n"
         "- Imported and saved preset files and their previews are written atomically "
-        "so an interrupted write does not replace a good file with a partial one.\\n"
+        "so an interrupted write does not replace a good file with a partial one.\n"
         "- Oversized or unrecognised layout data is rejected instead of being "
-        "silently interpreted as an empty home screen.\\n"
+        "silently interpreted as an empty home screen.\n"
     )
     readme.write_text(s, encoding="utf-8")
 
