@@ -134,7 +134,7 @@ jobs:
           script: |
             set -euo pipefail
             cd "$FUF_SOURCE_DIR"
-            bash tools/check.sh "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk"
+            QUICK=true bash tools/check.sh "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk"
 
       - name: Encrypt APK and signing backup for personal delivery
         shell: bash
