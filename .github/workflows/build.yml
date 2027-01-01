@@ -95,21 +95,26 @@ jobs:
                   android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
                   new Thread(() -> {
                       try {
+                          android.util.Log.i("split", "1: " + a);
                           c.startActivity(one.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                           Thread.sleep(1200);
+                          android.util.Log.i("split", "2: " + b + " " + two.getComponent());
                           c.startActivity(two.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                           Thread.sleep(1200);
+                          android.util.Log.i("split", "3: dumpsys");
                           java.util.regex.Matcher m = java.util.regex.Pattern.compile(
                               "ActivityRecord\\{\\S+ u\\d+ " + java.util.regex.Pattern.quote(a) + "/\\S+ t(\\d+)")
                               .matcher(run("activity", "activities"));
                           if (!m.find()) {
+                              android.util.Log.e("split", "task not found: " + a);
                               h.post(() -> Toast.makeText(c, "Не нашёл первое приложение", Toast.LENGTH_LONG).show());
                               return;
                           }
                           String out = run("activity", "service", "SystemUIService", "WMShell",
                               "splitscreen", "moveToSideStage", m.group(1), "1");
-                          android.util.Log.i("split", out);
+                          android.util.Log.i("split", "4: task " + m.group(1) + " " + out);
                       } catch (Exception e) {
+                          android.util.Log.e("split", "fail", e);
                           h.post(() -> Toast.makeText(c, "Ошибка: " + e, Toast.LENGTH_LONG).show());
                       }
                   }).start();
