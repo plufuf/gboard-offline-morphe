@@ -9,7 +9,7 @@ on:
       - ".github/workflows/fuf-personal-build.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -123,6 +123,16 @@ jobs:
           "$BT/apksigner" verify --print-certs "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk" | tee "$RUNNER_TEMP/fuf-out/certificate.txt"
           "$BT/aapt" dump badging "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk" | tee "$RUNNER_TEMP/fuf-out/badging.txt"
           sha256sum "$RUNNER_TEMP/fuf-out/FUF-2.0.0.apk" | tee "$RUNNER_TEMP/fuf-out/apk.sha256"
+
+      - name: Publish FUF 2.0.0 GitHub Release
+        if: ${{ steps.release_apk.outcome == 'success' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.0
+          name: FUF Launcher 2.0.0
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: ${{ runner.temp }}/fuf-out/FUF-2.0.0.apk
 
       - name: Encrypt APK and signing backup for personal delivery
         id: encrypt_delivery
