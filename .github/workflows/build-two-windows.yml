@@ -18,10 +18,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android 34 tools
-        run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-34" "build-tools;35.0.0"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platforms;android-34
+            build-tools;35.0.0
 
       - name: Generate app sources
         shell: bash
