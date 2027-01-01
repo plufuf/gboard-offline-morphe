@@ -1,0 +1,147 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: sources
+        run: |
+          mkdir -p src res/values out/classes
+          echo "<resources/>" > res/values/v.xml
+          cat > AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="my.split" android:versionCode="1" android:versionName="1.0">
+            <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
+            <uses-permission android:name="android.permission.DUMP"/>
+            <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+            <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+            <application android:label="Два окна" android:theme="@android:style/Theme.DeviceDefault">
+              <activity android:name=".Main" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+              <service android:name=".Tile" android:exported="true" android:label="Два окна" android:icon="@android:drawable/ic_menu_view" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+                <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+              </service>
+            </application>
+          </manifest>
+          EOF
+          cat > src/Tile.java <<'EOF'
+          package my.split;
+          import android.app.PendingIntent;
+          import android.content.Intent;
+          import android.os.Build;
+          import android.service.quicksettings.TileService;
+
+          public class Tile extends TileService {
+              public void onClick() {
+                  Intent i = new Intent(this, Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  if (Build.VERSION.SDK_INT >= 34) {
+                      startActivityAndCollapse(PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE));
+                  } else {
+                      startActivityAndCollapse(i);
+                  }
+              }
+          }
+          EOF
+          cat > src/Main.java <<'EOF'
+          package my.split;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.pm.ResolveInfo;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.widget.ArrayAdapter;
+          import android.widget.ListView;
+          import android.widget.Toast;
+          import java.util.ArrayList;
+          import java.util.List;
+
+          public class Main extends Activity {
+              String first;
+
+              protected void onCreate(Bundle s) {
+                  super.onCreate(s);
+                  Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                  List<ResolveInfo> apps = getPackageManager().queryIntentActivities(q, 0);
+                  apps.sort(new ResolveInfo.DisplayNameComparator(getPackageManager()));
+                  List<String> names = new ArrayList<>();
+                  for (ResolveInfo r : apps) names.add(r.loadLabel(getPackageManager()).toString());
+                  ListView list = new ListView(this);
+                  list.setFitsSystemWindows(true);
+                  list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
+                  list.setOnItemClickListener((p, v, i, id) -> {
+                      String pkg = apps.get(i).activityInfo.packageName;
+                      if (first == null) {
+                          first = pkg;
+                          say("Теперь выбери второе");
+                      } else {
+                          split(first, pkg);
+                          first = null;
+                          finish();
+                      }
+                  });
+                  setContentView(list);
+                  say("Выбери первое приложение");
+              }
+
+              void split(String a, String b) {
+                  android.content.Context c = getApplicationContext();
+                  if (checkSelfPermission("android.permission.DUMP") != 0 || !Settings.canDrawOverlays(c)) {
+                      say("Сначала выдай права через Shizuku");
+                      return;
+                  }
+                  Intent one = c.getPackageManager().getLaunchIntentForPackage(a);
+                  Intent two = c.getPackageManager().getLaunchIntentForPackage(b);
+                  if (one == null || two == null || a.equals(b)) return;
+                  android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+                  new Thread(() -> {
+                      try {
+                          c.startActivity(one.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                          Thread.sleep(1200);
+                          c.startActivity(two.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                          Thread.sleep(1200);
+                          java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                              "ActivityRecord\\{\\S+ u\\d+ " + java.util.regex.Pattern.quote(a) + "/\\S+ t(\\d+)")
+                              .matcher(run("activity", "activities"));
+                          if (!m.find()) {
+                              h.post(() -> Toast.makeText(c, "Не нашёл первое приложение", Toast.LENGTH_LONG).show());
+                              return;
+                          }
+                          String out = run("activity", "service", "SystemUIService", "WMShell",
+                              "splitscreen", "moveToSideStage", m.group(1), "1");
+                          android.util.Log.i("split", out);
+                      } catch (Exception e) {
+                          h.post(() -> Toast.makeText(c, "Ошибка: " + e, Toast.LENGTH_LONG).show());
+                      }
+                  }).start();
+              }
+
+              static String run(String... args) throws Exception {
+                  List<String> cmd = new ArrayList<>();
+                  cmd.add("/system/bin/dumpsys");
+                  java.util.Collections.addAll(cmd, args);
+                  Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+                  java.util.Scanner in = new java.util.Scanner(p.getInputStream(), "UTF-8").useDelimiter("\\A");
+                  String out = in.hasNext() ? in.next() : "";
+                  p.waitFor();
+                  return out;
+              }
+
+              void say(String t) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(); }
+          }
+          EOF
+      - name: build
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          JAR=$ANDROID_HOME/platforms/android-34/android.jar
+          $BT/aapt2 compile --dir res -o out/res.zip
+          $BT/aapt2 link -I $JAR --manifest AndroidManifest.xml out/res.zip -o out/raw.apk
+          javac -encoding utf-8 --release 11 -cp $JAR -d out/classes src/*.java
+          $BT/d8 --min-api 28 --lib $JAR --output out out/classes/my/split/*.class
+          (cd out && zip -q raw.apk classes.dex)
+          $BT/zipalign -f 4 out/raw.apk out/aligned.apk
+          keytool -genkeypair -keystore k.jks -storepass 123456 -keypass 123456 -alias k -keyalg RSA -validity 10000 -dname CN=split
+          $BT/apksigner sign --ks k.jks --ks-pass pass:123456 --out split.apk out/aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: split-apk
+          path: split.apk
